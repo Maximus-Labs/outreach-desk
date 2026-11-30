@@ -1,5 +1,5 @@
 // Planning (internal team only): market map (hand-filled, saved in Supabase `planning`), refill by day,
-// weekly DR growth (sheet_tabs "dr:<key>"), and what each outreach source covers. Admins only.
+// and what each outreach source covers (DR growth moved to Monitoring, drgrowth.js). Admins only.
 (() => {
   const CLIENTS = {  // key: [name, Monitoring slug, domain, Status-tab name]
     luca: ["Luca", "luca", "ask-luca.com", "Luca"], easywebinar: ["EasyWebinar", "easywebinar", "easywebinar.com", "EasyWebinar"],
@@ -12,7 +12,7 @@
   const COLORS = [["green", "Direct competitor"], ["yellow", "Adjacent"], ["red", "Don't pitch"], ["", "Unmarked"]];
   let key = new URLSearchParams(location.search).get("c");
   if (!CLIENTS[key]) key = "luca";
-  const st = {sel: null, editing: false, plan: null, planAt: null, planBy: "", store: "unknown", status: null, trackers: {}, sites: {}, dr: {}, drTable: false};
+  const st = {sel: null, editing: false, plan: null, planAt: null, planBy: "", store: "unknown", status: null, trackers: {}, sites: {}};
   const blank = () => ({nodes: [], nonpr: [], pr: []});
   const uid = () => Math.random().toString(36).slice(2, 9);
   const draftKey = () => "planning-draft:" + key;
@@ -21,14 +21,14 @@
 
   // ---------- data ----------
   async function loadShared() {
-    const tabs = ["Status", ...Object.keys(CLIENTS).map(k => "tracker:" + k), ...Object.values(CLIENTS).map(c => "site:" + c[1]), ...Object.keys(CLIENTS).map(k => "dr:" + k)];
+    const tabs = ["Status", "Dashboard runs", ...Object.keys(CLIENTS).map(k => "tracker:" + k), ...Object.values(CLIENTS).map(c => "site:" + c[1])];
     const {data, error} = await SB.from("sheet_tabs").select("tab,rows,updated_at").in("tab", tabs);
     if (error) throw error;
     for (const r of data || []) {
       if (r.tab === "Status") st.status = r;
+      else if (r.tab === "Dashboard runs") st.runs = r;
       else if (r.tab.startsWith("tracker:")) st.trackers[r.tab.slice(8)] = r;
       else if (r.tab.startsWith("site:")) st.sites[r.tab.slice(5)] = r;
-      else if (r.tab.startsWith("dr:")) st.dr[r.tab.slice(3)] = r;
     }
     const at = (data || []).map(r => r.updated_at).sort().pop();
     $("copied").textContent = at ? "Data copied " + fmtT(at) : "";
@@ -261,18 +261,28 @@
     const t = st.trackers[key]; if (!t) return null;
     const [h, ...rows] = t.rows, ix = n => h.findIndex(x => String(x).toLowerCase().startsWith(n));
     const iS = ix("source"), iD = ix("date added"), iSent = ix("email sent"), iRep = ix("replied"), iApo = ix("apollo account"), iSeq = ix("sequence"), iStat = ix("status");
-    const recs = rows.filter(r => r.some(Boolean)).map(r => ({src: String(r[iS] || "").trim() || "(no source)", day: isoDay(r[iD]), sent: /^y/i.test(r[iSent] || ""),
+    const rowsAll = rows.filter(r => r.some(Boolean)).map(r => ({src: String(r[iS] || "").trim() || "(no source)", day: isoDay(r[iD]), sent: /^y/i.test(r[iSent] || ""),
       rep: /^y/i.test(r[iRep] || ""), apollo: !!String(r[iApo] || "").trim(), seq: String(r[iSeq] || "").trim(), status: String(r[iStat] || "").trim()}));
+    // only rows that went into outreach count as "added": the tracker also keeps every candidate it checked and did not use
+    // ("Not sent": rejected, no people, not searched yet), with no Date added and Email sent? = No
+    const recs = rowsAll.filter(r => r.sent || r.day), skipped = rowsAll.length - recs.length;
     const by = {};
     recs.forEach(r => { const s = by[r.src] = by[r.src] || {n: 0, last: "", sent: 0, rep: 0}; s.n++; s.sent += r.sent; s.rep += r.rep; if (r.day > s.last) s.last = r.day; });
-    return {recs, by, at: t.updated_at};
+    return {recs, by, skipped, at: t.updated_at};
   }
   function drawRefill() {
     const ts = trackerStats(), name = CLIENTS[key][3];
-    const stat = {};
-    if (st.status) { const [h, ...rows] = st.status.rows, i = n => h.findIndex(x => String(x).toLowerCase().startsWith(n));
-      const iD = i("date"), iC = i("client"), iW = i("waiting"), iA = i("added"), iL = i("left");
-      rows.filter(r => r[iC] === name).forEach(r => stat[isoDay(r[iD])] = {bank: r[iW], added: r[iA], left: r[iL]}); }
+    // Stock = "Bank companies" (companies waiting in the sequence, not emailed yet) from the first dashboard run of each day
+    const stat = {}; let lastRun = null;
+    if (st.runs) { const [h, ...rows] = st.runs.rows, i = n => h.findIndex(x => String(x).toLowerCase().startsWith(n));
+      const iT = i("run at"), iC = i("client"), iB = i("bank companies");
+      rows.filter(r => r[iC] === name && /^\d+$/.test(String(r[iB] ?? "").trim())).sort((a, b) => String(a[iT]).localeCompare(String(b[iT]))).forEach(r => {
+        const d = isoDay(r[iT]); if (!d) return; if (!stat[d]) stat[d] = {bank: r[iB], at: r[iT]}; lastRun = {bank: r[iB], at: r[iT]}; }); }
+    const firstRun = Object.keys(stat).sort()[0] || "";
+    const noStock = d => !d ? "These rows have no Date added, so there is no day to show stock for"
+      : !firstRun ? `No dashboard run has logged ${CLIENTS[key][0]}'s bank yet, so stock that day is not known`
+      : d < firstRun ? `Dashboard runs only log ${CLIENTS[key][0]}'s bank from ${fmtD(firstRun)}, so stock that day is not known`
+      : "No dashboard run was logged that day, so stock is not known";
     if (!ts && !Object.keys(stat).length) { $("refill").innerHTML = `<p class="empty" style="padding:14px">No Outreach Tracker copied for ${esc(CLIENTS[key][0])} yet.</p>`; $("rfMeta").textContent = ""; return; }
     const srcs = ts ? Object.keys(ts.by).sort((a, b) => ts.by[b].n - ts.by[a].n) : [];
     const days = new Set(Object.keys(stat)); (ts ? ts.recs : []).forEach(r => days.add(r.day));
@@ -280,60 +290,12 @@
     const cnt = {}; (ts ? ts.recs : []).forEach(r => { const k = r.day + "|" + r.src; cnt[k] = (cnt[k] || 0) + 1; });
     const num = v => v ? String(v) : `<span class="z">–</span>`, tot = {};
     const body = list.map(d => { let sum = 0; const cells = srcs.map(s => { const v = cnt[d + "|" + s] || 0; sum += v; tot[s] = (tot[s] || 0) + v; return `<td>${num(v)}</td>`; }).join("");
-      const b = stat[d]; return `<tr${d ? "" : ' class="undated"'}><td>${d ? fmtD(d) : "Before dates were kept"}</td><td title="${b ? `Status tab: waiting at start ${esc(b.bank)}, added ${esc(b.added)}, left in pool ${esc(b.left)}` : "No Status row this day"}">${b ? esc(b.bank) : `<span class="z">–</span>`}</td>${cells}<td><b>${num(sum)}</b></td></tr>`; }).join("");
+      const b = stat[d]; return `<tr${d ? "" : ' class="undated"'}><td>${d ? fmtD(d) : "Before dates were kept"}</td><td title="${esc(b ? `Companies waiting, not emailed yet (dashboard run ${b.at})` : noStock(d))}">${b ? esc(b.bank) : `<span class="z">–</span>`}</td>${cells}<td><b>${num(sum)}</b></td></tr>`; }).join("");
     const all = srcs.reduce((a, s) => a + tot[s], 0);
-    const inBank = ts ? ts.recs.filter(r => !r.sent).length : null;
-    $("refill").innerHTML = `<table class="t"><thead><tr><th>Date</th><th title="Companies waiting at the start of the day (Status tab)">Stock</th>${srcs.map(s => `<th>${esc(s)}</th>`).join("")}<th>Total added</th></tr></thead>
-      <tbody>${body}</tbody><tfoot><tr><td>Total</td><td title="Tracker rows not emailed yet">${inBank == null ? "–" : inBank + " now"}</td>${srcs.map(s => `<td>${tot[s]}</td>`).join("")}<td>${all}</td></tr></tfoot></table>`;
-    $("rfMeta").textContent = "Companies added per source, by 'Date added' in the Outreach Tracker";
-  }
-
-  // ---------- 3. DR growth ----------
-  function drawDR() {
-    const r = st.dr[key], dom = CLIENTS[key][2];
-    $("drTbl").hidden = !r;
-    if (!r) {
-      $("dr").innerHTML = `<div class="req"><b>No DR history for ${esc(dom)} yet.</b>
-        <span>Waiting on an Ahrefs pull: <code>${esc(dom)}</code> · Domain Rating history · weekly · last 12 months. The team asks before every Ahrefs call.</span>
-        ${window.DR && window.DR[dom] != null ? `<span>Latest single DR we have: <b>${window.DR[dom]}</b></span>` : ""}</div>`; return;
-    }
-    const v = r.rows, pts = (v.weeks || []).filter(x => x && x[0] && x[1] != null);
-    if (!pts.length) { $("dr").innerHTML = `<p class="empty">DR history is empty.</p>`; return; }
-    const first = pts[0], last = pts[pts.length - 1], peak = pts.reduce((a, b) => b[1] > a[1] ? b : a), ch = Math.round((last[1] - first[1]) * 10) / 10;
-    const tiles = `<div class="tiles"><div class="tile"><p class="k">DR now</p><p class="v">${last[1]}</p></div>
-      <div class="tile"><p class="k">${fmtD(first[0])}</p><p class="v">${first[1]}</p></div>
-      <div class="tile"><p class="k">Change</p><p class="v ${ch > 0 ? "up" : ""}">${ch > 0 ? "+" : ""}${ch}</p></div>
-      <div class="tile"><p class="k">Peak</p><p class="v">${peak[1]} <small>${fmtD(peak[0])}</small></p></div></div>`;
-    const note = `<p class="note">${esc(v.domain || dom)} · weekly Ahrefs DR · ${fmtD(first[0])} to ${fmtD(last[0])}${v.pulled ? " · pulled " + esc(v.pulled) : ""}${v.source ? " · " + esc(v.source) : ""}</p>`;
-    if (st.drTable) {
-      $("dr").innerHTML = tiles + `<div class="tbl-wrap"><table class="t"><thead><tr><th>Week of</th><th>DR</th><th>Change</th></tr></thead><tbody>${pts.slice().reverse().map((p, i, a) => {
-        const prev = a[i + 1], d = prev ? Math.round((p[1] - prev[1]) * 10) / 10 : 0; return `<tr><td>${fmtD(p[0])}</td><td>${p[1]}</td><td>${prev && d ? (d > 0 ? "+" : "") + d : `<span class="z">0</span>`}</td></tr>`; }).join("")}</tbody></table></div>` + note;
-      return;
-    }
-    const W = 800, H = 300, L = 40, R = 16, T = 16, B = 30, max = Math.max(10, Math.ceil(peak[1] / 10) * 10);
-    const t0 = new Date(first[0]).getTime(), t1 = new Date(last[0]).getTime() || t0 + 1;
-    const x = d => L + (W - L - R) * ((new Date(d).getTime() - t0) / Math.max(1, t1 - t0)), y = val => T + (H - T - B) * (1 - val / max);
-    const grid = [0, .25, .5, .75, 1].map(f => { const val = Math.round(max * f), yy = y(val).toFixed(1); return `<line class="grid" x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}"/><text class="tick" x="${L - 8}" y="${+yy + 4}" text-anchor="end">${val}</text>`; }).join("");
-    const months = []; const s = new Date(first[0]); s.setDate(1); s.setMonth(s.getMonth() + 1);
-    for (const m = new Date(s); m.getTime() <= t1; m.setMonth(m.getMonth() + 2)) months.push(new Date(m));
-    const mt = months.map(m => `<text class="tick" x="${x(m.toISOString().slice(0, 10)).toFixed(1)}" y="${H - 8}" text-anchor="middle">${m.toLocaleDateString("en-GB", {month: "short"})}${m.getMonth() === 0 ? " " + String(m.getFullYear()).slice(2) : ""}</text>`).join("");
-    const line = pts.map(p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
-    $("dr").innerHTML = tiles + `<div class="chart" id="drc"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(dom)} Domain Rating weekly, ${first[1]} to ${last[1]}">
-      ${grid}<line class="axis" x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}"/>${mt}
-      <path class="area" d="M${x(first[0]).toFixed(1)},${y(0)} L${line.replace(/ /g, " L")} L${x(last[0]).toFixed(1)},${y(0)} Z"/>
-      <polyline class="line" points="${line}"/><circle class="pt" cx="${x(last[0]).toFixed(1)}" cy="${y(last[1]).toFixed(1)}" r="5"/>
-      <line class="cross" id="drx" y1="${T}" y2="${y(0)}" visibility="hidden"/><circle class="pt" id="drp" r="5" visibility="hidden"/>
-      <rect id="drhit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg><div class="tip" id="drtip" hidden></div></div>` + note;
-    const svg = $("drc").querySelector("svg"), tip = $("drtip"), cx = $("drx"), cp = $("drp");
-    const move = e => { const b = svg.getBoundingClientRect(), px = (e.clientX - b.left) * W / b.width;
-      let best = pts[0]; for (const p of pts) if (Math.abs(x(p[0]) - px) < Math.abs(x(best[0]) - px)) best = p;
-      const bx = x(best[0]), by = y(best[1]);
-      cx.setAttribute("x1", bx); cx.setAttribute("x2", bx); cx.setAttribute("visibility", "visible");
-      cp.setAttribute("cx", bx); cp.setAttribute("cy", by); cp.setAttribute("visibility", "visible");
-      tip.hidden = false; tip.innerHTML = `Week of ${fmtD(best[0])} · DR <b>${best[1]}</b>`;
-      const left = Math.min(Math.max(bx * b.width / W, 80), b.width - 80); tip.style.left = left + "px"; tip.style.top = by * b.height / H + "px"; };
-    const out = () => { tip.hidden = true; cx.setAttribute("visibility", "hidden"); cp.setAttribute("visibility", "hidden"); };
-    $("drhit").addEventListener("pointermove", move); $("drhit").addEventListener("pointerdown", move); $("drhit").addEventListener("pointerleave", out);
+    $("refill").innerHTML = `<table class="t"><thead><tr><th>Date</th><th title="Companies waiting in the sequence, not emailed yet, at the first dashboard run of the day">Stock</th>${srcs.map(s => `<th>${esc(s)}</th>`).join("")}<th>Total added</th></tr></thead>
+      <tbody>${body}</tbody><tfoot><tr><td>Total</td><td title="${esc(lastRun ? `Companies waiting, not emailed yet (latest dashboard run ${lastRun.at})` : noStock("x"))}">${lastRun ? esc(lastRun.bank) + " now" : "–"}</td>${srcs.map(s => `<td>${tot[s]}</td>`).join("")}<td>${all}</td></tr></tfoot></table>`;
+    $("rfMeta").textContent = (ts ? "Companies added to outreach per source, by 'Date added' in the Outreach Tracker" : `No Outreach Tracker is copied for ${CLIENTS[key][0]} (no tracker sheet set in the worker), so only stock is shown`)
+      + (ts && ts.skipped ? ` · ${ts.skipped} more tracker rows were checked but never added (rejected, no people, not searched yet) and are not counted` : "");
   }
 
   // ---------- 4. sources: one simple table, rows in the sketch's order ----------
@@ -368,9 +330,8 @@
   }
   async function show() {
     document.title = `${CLIENTS[key][0]} · Planning · Outreach Desk`; $("title").textContent = CLIENTS[key][0] + " planning";
-    st.editing = false; await loadPlan(); banner(); drawMap(); drawRefill(); drawDR(); drawSources();
+    st.editing = false; await loadPlan(); banner(); drawMap(); drawRefill(); drawSources();
   }
-  $("drTbl").onclick = () => { st.drTable = !st.drTable; $("drTbl").setAttribute("aria-pressed", st.drTable); $("drTbl").textContent = st.drTable ? "Chart" : "Table"; drawDR(); };
   bindMap();
   (async () => {
     await Shell.mount("planning", key, k => { if (!CLIENTS[k]) return; if (st.hasDraft && st.editing && !confirm("Leave without saving? Your draft stays in this browser.")) return; key = k; history.replaceState(null, "", "?c=" + k); show(); });
