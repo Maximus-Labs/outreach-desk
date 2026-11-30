@@ -566,7 +566,7 @@ table.led td.muted { color: var(--text3) }
         ["Needs client reply", String((c.list_waiting || []).length), "companies"],
         ["Exchange", String(ex.companies), "companies"],
       ] : [
-        ["Emails scheduled", n(c.scheduled), "people"],
+        ["Emails scheduled", n(c.queued_people ?? c.scheduled), "people"],   // people at those companies, none emailed yet (as Home)
         ["Emails sent", n(Math.max(c.sent_total || 0, c.sent || 0) || (c.sent_total ?? c.sent)), "people", () => sentBox(c)],
         ["Emails received", String(c.reply_people || 0), "people", recv],
         ["Open threads", String(peopleIn(c.ov_open)), "people", openOv],
