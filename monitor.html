@@ -530,6 +530,10 @@ table.led td.muted { color: var(--text3) }
   const peopleIn = list => (list || []).reduce((a, g) => a + (g.people || 0), 0);
   const namesIn = list => (list || []).reduce((a, x) => a + Math.max(1, String(x.contact || "").split(" · ").filter(Boolean).length), 0);
 
+  // The worker's per-client `counts` (one status per company) when it has the number, else the page's own count.
+  const cntOf = (c, fb, ...names) => { const k = c.counts; if (k && typeof k === "object") for (const nm of names) if (typeof k[nm] === "number") return k[nm]; return fb; };
+  const hasOurs = c => Array.isArray(c.list_ours);   // "Our work owed" appears once the worker writes list_ours
+
   function card(c, href) {
     // Older data lacks these totals: derive them from the calendar and the bounce alert.
     const dv = Object.values(c.days || {});
@@ -560,20 +564,22 @@ table.led td.muted { color: var(--text3) }
       const rows = co ? [
         ["Emails scheduled", n(c.queued_cos), "companies"],
         ["Emails sent", n(c.cos_reached), "companies", () => sentBox(c)],
-        ["Emails received", n(c.replies), "companies", recv],
-        ["Open threads", String((c.ov_open || []).length), "companies", openOv],
+        ["Emails received", n(cntOf(c, c.replies, "replies", "received")), "companies", recv],
+        ["Open threads", String(cntOf(c, (c.ov_open || []).length, "open", "ov_open")), "companies", openOv],
         ["Needs our reply", String(mcN ?? (c.list_reply || []).length), mcN != null ? "threads" : "companies", replyOv, (mcN ?? (c.list_reply || []).length) > 0],
-        ["Needs client reply", String((c.list_waiting || []).length), "companies"],
-        ["Exchange", String(ex.companies), "companies"],
-      ] : [
+        hasOurs(c) ? ["Our work owed", String(cntOf(c, c.list_ours.length, "list_ours", "ours", "our_work_owed")), "companies", null, c.list_ours.length > 0] : null,
+        ["Needs client reply", String(cntOf(c, (c.list_waiting || []).length, "list_waiting", "waiting", "needs_client_reply")), "companies"],
+        ["Exchange", String(cntOf(c, ex.companies, "exchange_companies")), "companies"],
+      ].filter(Boolean) : [
         ["Emails scheduled", n(c.queued_people ?? c.scheduled), "people"],   // people at those companies, none emailed yet (as Home)
         ["Emails sent", n(Math.max(c.sent_total || 0, c.sent || 0) || (c.sent_total ?? c.sent)), "people", () => sentBox(c)],
         ["Emails received", String(c.reply_people || 0), "people", recv],
         ["Open threads", String(peopleIn(c.ov_open)), "people", openOv],
         ["Needs our reply", String(mcN ?? peopleIn(c.ov_reply)), mcN != null ? "threads" : "people", replyOv, (mcN ?? peopleIn(c.ov_reply)) > 0],
+        hasOurs(c) ? ["Our work owed", String(namesIn(c.list_ours)), "people", null, c.list_ours.length > 0] : null,
         ["Needs client reply", String(namesIn(c.list_waiting)), "people"],
         ["Exchange", String(ex.swaps), "exchanges"],
-      ];
+      ].filter(Boolean);
       const dl = el("dl", { class: "rowsA" });
       for (const [label, v, unit, open, hot] of rows) {
         const num = el("dd", { class: "num" + (hot ? " hot" : "") });
@@ -772,7 +778,7 @@ table.led td.muted { color: var(--text3) }
   const coCat = c => { const best = {}, why = {}, rank = k => ALL.indexOf(k);
     const put = (co, k, r) => { if (co && (best[co] == null || rank(k) < rank(best[co]))) { best[co] = k; why[co] = r || ""; } };
     for (const x of c.exchanges || []) put(x.partner, "live");
-    for (const x of [...(c.list_reply || []), ...(c.list_waiting || []), ...(c.list_paid || []), ...(c.list_others || [])]) {
+    for (const x of [...(c.list_reply || []), ...(c.list_ours || []), ...(c.list_waiting || []), ...(c.list_paid || []), ...(c.list_others || [])]) {
       const w = `${x.reason || ""} ${x.stage || ""}`;
       put(x.company, x.stage === "Link live" ? "live" : x.stage === "Agreed, awaiting link" ? "agreed" : /paid only|wants payment/i.test(w) || x.type === "Paid" ? "paid"
         : /DR\/DA/i.test(w) ? "bar" : /out of office|bounced/i.test(w) ? "away" : /declined|not a fit/i.test(w) ? "declined" : "talks", x.reason);
@@ -940,6 +946,8 @@ table.led td.muted { color: var(--text3) }
         el("td", { class: "when num", text: x.live || "Earlier" })] },
     { key: "list_reply", label: "Needs our reply", hint: "They replied and the next message is ours (Late after 3 days without our answer), or we wrote and have had no reply for 5 days.",
       head: ["Company", "DR", "Contact", "Status", "Last message"], empty: "Nobody is waiting on us." },
+    { key: "list_ours", label: "Our work owed", hint: "We owe the next step (publish their entry, send our page or link); no email is due until it is done.",
+      head: ["Company", "DR", "Contact", "Status", "Last message"], empty: "We owe nothing right now.", when: hasOurs },
     { key: "list_waiting", label: "Needs client reply", hint: "We sent the last email and are waiting for them. After 5 days with no answer it moves to Needs our reply.",
       head: ["Company", "DR", "Contact", "Status", "Last message"], empty: "No conversation is waiting on them." },
     { key: "list_paid", label: "Paid", hint: "They offered a paid placement instead of a link exchange.",
@@ -987,7 +995,7 @@ table.led td.muted { color: var(--text3) }
       catch (e) { const t = el("textarea", {}); t.value = tsv; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); }
       b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy table"; }, 1500);
     };
-    $("seg").replaceChildren(...VIEWS.map(v => {
+    $("seg").replaceChildren(...VIEWS.filter(v => !v.when || v.when(c)).map(v => {
       const n = (v.rows ? v.rows(c) : (c[v.key] || [])).length;
       const b = el("button", { type: "button", role: "tab", "data-key": v.key }, v.label, el("b", { text: String(n) }));
       b.addEventListener("click", () => show(v.key)); return b;
