@@ -1,4 +1,4 @@
-// Planning (internal team only): market map (hand-filled, saved in Supabase `planning`), refill by day,
+// Planning (internal team only): cluster map (catmap.js, from the client's Category Map in Supabase `planning`), refill by day,
 // and what each outreach source covers (DR growth moved to Monitoring, drgrowth.js). Admins only.
 (() => {
   const CLIENTS = {  // key: [name, Monitoring slug, domain, Status-tab name]
@@ -9,12 +9,10 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const fmtD = d => { const t = new Date(d + "T00:00:00"); return isNaN(t) ? d : t.toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}); };
   const fmtT = t => t ? new Date(t).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) : "";
-  const COLORS = [["green", "Direct competitor"], ["yellow", "Adjacent"], ["red", "Don't pitch"], ["", "Unmarked"]];
   let key = new URLSearchParams(location.search).get("c");
   if (!CLIENTS[key]) key = "luca";
-  const st = {sel: null, editing: false, plan: null, planAt: null, planBy: "", store: "unknown", status: null, trackers: {}, sites: {}};
+  const st = {editing: false, plan: null, planAt: null, planBy: "", store: "unknown", status: null, trackers: {}, sites: {}};
   const blank = () => ({nodes: [], nonpr: [], pr: []});
-  const uid = () => Math.random().toString(36).slice(2, 9);
   const draftKey = () => "planning-draft:" + key;
   const lsGet = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } };
   const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -38,64 +36,20 @@
     const {data, error} = await SB.from("planning").select("data,updated_at,updated_by").eq("client", key).maybeSingle();
     if (error) { st.store = /does not exist|schema cache|PGRST205|42P01/i.test(error.message + error.code) ? "missing" : "error"; st.storeErr = error.message; }
     else { st.store = "ok"; if (data) { st.plan = {...blank(), ...data.data}; st.planAt = data.updated_at; st.planBy = data.updated_by || ""; } }
+    st.saved = (data && data.data) || {};
     const draft = lsGet(draftKey());
-    if (draft && (!st.planAt || draft.at > st.planAt)) { st.plan = draft.plan; st.hasDraft = true; } else st.hasDraft = false;
+    if (draft && draft.plan && (!st.planAt || draft.at > st.planAt)) { st.plan = {...(st.plan || blank()), nonpr: draft.plan.nonpr || [], pr: draft.plan.pr || []}; st.hasDraft = true; } else st.hasDraft = false;
     if (!st.plan) st.plan = blank();
   }
 
-  // ---------- 1. market map: widest market on top, narrower ones branch down ----------
-  const PAL = [["green", "Direct competitor"], ["yellow", "Adjacent"], ["red", "Don't pitch"], ["", "Blank"]];
-  const depth = id => { let d = 0, p = id; while (p) { d++; p = (st.plan.nodes.find(x => x.id === p) || {}).parent; } return d; };
-  const colorName = c => (COLORS.find(x => x[0] === (c || "")) || [])[1];
-  function drawMap() {
-    const p = st.plan, ed = st.editing;
-    $("mmEdit").textContent = ed ? "Done" : "Edit"; $("mmEdit").setAttribute("aria-pressed", ed);
+  // ---------- 1. cluster map (catmap.js) + the two hand-kept lists (non-PR sources, PR) ----------
+  function drawLists() {
+    const ed = st.editing;
+    $("mmEdit").textContent = ed ? "Done" : "Edit lists"; $("mmEdit").setAttribute("aria-pressed", ed);
     $("mmSave").hidden = !ed; $("mmSave").disabled = st.store !== "ok";
-    $("mmSave").title = st.store === "ok" ? "Save for the whole team" : "Saving is off until planning.sql has run in Supabase";
     $("mmMeta").textContent = (st.planAt ? `Saved ${fmtT(st.planAt)}${st.planBy ? " by " + st.planBy.split("@")[0] : ""}` : "Not saved yet")
-      + (st.hasDraft ? " · unsaved draft on this browser" : "") + " · Level 1 = widest market at the top, each level down = narrower. Number = pitch order."
-      + (ed ? " Click a box to edit it. Drag a box and a dashed line shows where it will land." : "");
-    const kids = id => p.nodes.filter(n => (n.parent || null) === id);
-    const box = (n, d) => `<div class="nd ${esc(n.color)}${n.here ? " here" : ""}${ed && st.sel === n.id ? " sel" : ""}" data-id="${n.id}" ${ed ? 'role="button" tabindex="0"' : ""}
-        title="${esc(ed ? "Drag to move it under another box · click to edit" : [n.name, n.kw, colorName(n.color)].filter(Boolean).join(" · "))}">${n.num ? `<span class="no">${esc(n.num)}</span>` : ""}<span class="lv">Level ${d}</span>
-        <span class="nm">${esc(n.name || "Untitled")}</span>${n.kw ? `<span class="kw">${esc(n.kw)}</span>` : ""}${n.here ? '<i class="pin" aria-label="We are here"></i>' : ""}
-        ${ed ? `<span class="nd-x" data-x="${n.id}" role="button" tabindex="0" title="Remove this box" aria-label="Remove ${esc(n.name || "box")}">×</span>` : ""}</div>`;
-    const li = (n, d = 1) => { const ch = kids(n.id); return `<li>${box(n, d)}${ch.length ? `<ul>${ch.map(c => li(c, d + 1)).join("")}</ul>` : ""}</li>`; };
-    const roots = kids(null);
-    $("tree").className = ed ? "ed" : "";
-    $("palette").hidden = !ed;
-    if (ed) $("palette").innerHTML = `<span class="pal-l">Add a box</span>` + PAL.map(([c, l]) => `<button type="button" class="pal" data-new="${c}"><i class="dot ${c}"></i>${l}</button>`).join("")
-      + `<button type="button" class="pal" data-here="1"><i class="ring"></i>We are here</button>`
-      + `<span class="pal-hint">Drag a chip onto a box, or click it to add under the selected box.</span>`;
-    const tray = p.nodes.filter(n => n.parent === "tray");
-    $("tray").hidden = !ed || !tray.length;
-    $("tray").innerHTML = tray.length ? `<span class="tray-l">New boxes · type a name, then drag into the map</span>` + tray.map(n => `<div class="nd tnd ${esc(n.color)}" data-id="${n.id}">
-        <span class="grip" aria-hidden="true">⋮⋮</span><input class="tin" data-tin="${n.id}" value="${esc(n.name)}" placeholder="Type a name" aria-label="Box name">
-        <span class="nd-x" data-x="${n.id}" role="button" tabindex="0" title="Remove" aria-label="Remove box">×</span></div>`).join("") : "";
-    $("tree").innerHTML = roots.length ? `<ul class="org">${roots.map(n => li(n)).join("")}</ul>`
-      : `<div class="tree-empty"><b style="color:var(--t2)">No market map yet</b><span>${ed ? "Add the widest market first, then branch narrower markets under it." : "Press Edit and start with the widest market at the top."}</span></div>`;
-    fitTree(); drawNodeEd();
+      + (st.hasDraft ? " · unsaved draft on this browser" : "");
     drawList("nonpr", "Add source"); drawList("pr", "Add PR outlet");
-  }
-  function fitTree() {  // shrink a wide tree to fit its box (down to 60%), scroll only beyond that
-    const t = $("tree"), org = t.querySelector(".org"); if (!org) return; org.style.zoom = 1;
-    const need = org.scrollWidth, have = t.clientWidth - 4; org.style.zoom = need > have ? Math.max(.6, have / need).toFixed(3) : 1;
-  }
-  window.addEventListener("resize", () => fitTree());
-  function drawNodeEd() {
-    const ed = st.editing, n = ed && st.plan.nodes.find(x => x.id === st.sel);
-    if (!ed) { $("nodeEd").innerHTML = ""; return; }
-    $("nodeEd").innerHTML = (n ? `<div class="edp" data-id="${n.id}">
-        <div class="row"><label>Market / segment<input data-f="name" value="${esc(n.name)}" placeholder="e.g. Ecommerce analytics"></label>
-          <label>Keyword<input data-f="kw" value="${esc(n.kw)}" placeholder="e.g. best ecommerce analytics tools"></label>
-          <label class="sm">No.<input data-f="num" value="${esc(n.num)}" inputmode="numeric" placeholder="1"></label></div>
-        <div class="row" role="group" aria-label="Colour">${COLORS.map(([v, l]) => `<button type="button" class="sw" data-color="${v}" aria-pressed="${(n.color || "") === v}"><i class="dot ${v}"></i>${l}</button>`).join("")}
-          <button type="button" class="sw" data-act="here" aria-pressed="${!!n.here}"><i class="ring"></i>We are here</button></div>
-        <div class="row"><button type="button" class="btn sm" data-act="child">+ Narrower market under this</button><button type="button" class="btn sm ghost" data-act="sib">+ Same level</button>
-          <button type="button" class="btn sm danger" data-act="del" style="margin-left:auto">Remove</button></div></div>` : "")
-      + `<div class="tree-acts"><button type="button" class="btn sm ghost" data-act="root">+ Add top (widest) market</button>
-          <div class="rootdrop" id="rootDrop">Drop here to make it a Level 1 (top) market</div></div>
-        <p class="muted small" style="margin:0">Drag a box onto another box to move it under that box (it takes everything under it along). × removes a box; boxes under it move up one level.</p>`;
   }
   function drawList(f, ph) {
     const list = st.plan[f] || [], ed = st.editing;
@@ -106,148 +60,30 @@
           return `<div class="item"><span class="t">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>` : esc(n)}</span>${x.note ? `<span class="n">${esc(x.note)}</span>` : ""}</div>`; }).join("")
         : `<p class="empty">None yet.</p>`}</div>`;
   }
-  function touched() { st.hasDraft = true; lsSet(draftKey(), {at: new Date().toISOString(), plan: st.plan}); }
-  function liveBox(n) {  // update one box while typing, so the cursor stays in the field
-    const el = document.querySelector(`#tree .nd[data-id="${n.id}"]`); if (!el) return;
-    el.querySelector(".nm").textContent = n.name || "Untitled";
-    let kw = el.querySelector(".kw"); if (n.kw) { if (!kw) { kw = document.createElement("span"); kw.className = "kw"; el.querySelector(".nm").after(kw); } kw.textContent = n.kw; } else if (kw) kw.remove();
-    let no = el.querySelector(".no"); if (n.num) { if (!no) { no = document.createElement("span"); no.className = "no"; el.prepend(no); } no.textContent = n.num; } else if (no) no.remove();
-  }
-  const under = (id, anc) => { let p = (st.plan.nodes.find(x => x.id === id) || {}).parent; while (p) { if (p === anc) return true; p = (st.plan.nodes.find(x => x.id === p) || {}).parent; } return false; };
-  function removeNode(id) {  // remove one box; the boxes under it move up to its parent, so no branch is lost
-    const nodes = st.plan.nodes, n = nodes.find(x => x.id === id); if (!n) return;
-    const ch = nodes.filter(x => x.parent === id);
-    if ((n.name || ch.length) && !confirm(`Remove "${n.name || "this box"}"?${ch.length ? ` The ${ch.length} box${ch.length > 1 ? "es" : ""} under it move up one level.` : ""}`)) return;
-    ch.forEach(x => x.parent = n.parent || null); st.plan.nodes = nodes.filter(x => x.id !== id);
-    if (st.sel === id) st.sel = null; touched(); drawMap();
-  }
-  function moveNode(id, parent) {  // connect box `id` under `parent` (null = top market)
-    const n = st.plan.nodes.find(x => x.id === id); if (!n || id === parent || (parent && under(parent, id)) || (n.parent || null) === parent) return;
-    n.parent = parent; st.sel = id; touched(); drawMap();
-  }
-  function bindMap() {
-    const t = $("tree"), nb = $("nodeEd");
-    t.addEventListener("click", e => { if (!st.editing || st.justDragged) return; const x = e.target.closest(".nd-x"); if (x) { e.stopPropagation(); removeNode(x.dataset.x); return; }
-      const b = e.target.closest(".nd"); if (!b) return; st.sel = b.dataset.id; drawMap(); nb.querySelector("input")?.focus(); });
-    t.addEventListener("keydown", e => { if (!st.editing || (e.key !== "Enter" && e.key !== " " && e.key !== "Delete")) return;
-      const x = e.target.closest(".nd-x"), b = e.target.closest(".nd"); if (!b) return; e.preventDefault();
-      if (x || e.key === "Delete") removeNode(b.dataset.id); else { st.sel = b.dataset.id; drawMap(); nb.querySelector("input")?.focus(); } });
-    // ---- drag and drop (pointer based, like Trello / Miro): press, move 5px, a card follows the cursor,
-    // the box it will go under lights up and an animated dashed line + "goes here" slot shows the level. Esc cancels.
-    const pal = $("palette"), tray = $("tray");
-    const addNode = (parent, color, focusTray) => { const m = {id: uid(), parent, name: "", kw: "", color: color || "", num: ""}; st.plan.nodes.push(m); st.sel = m.id; touched(); drawMap();
-      (focusTray ? tray.querySelector(`[data-tin="${m.id}"]`) : nb.querySelector("input"))?.focus(); return m; };
-    $("addBox").onclick = () => { if (!st.editing) st.editing = true; addNode("tray", "", true); };
-    pal.addEventListener("click", e => { if (st.justDragged) return; const c = e.target.closest(".pal"); if (!c) return;
-      if (c.dataset.here) { const n = st.plan.nodes.find(x => x.id === st.sel); if (!n) { alert("Select a box first, or drag 'We are here' onto a box."); return; }
-        const on = !n.here; st.plan.nodes.forEach(x => x.here = false); n.here = on; touched(); drawMap(); return; }
-      const sel = st.plan.nodes.find(x => x.id === st.sel);
-      addNode(sel && sel.parent !== "tray" ? sel.id : "tray", c.dataset.new, !sel || sel.parent === "tray"); });
-    tray.addEventListener("input", e => { const id = e.target.dataset.tin; if (!id) return; const n = st.plan.nodes.find(x => x.id === id); n.name = e.target.value; touched(); });
-    tray.addEventListener("click", e => { const x = e.target.closest(".nd-x"); if (x) removeNode(x.dataset.x); });
-
-    let D = null;  // the drag in progress
-    const overlay = () => { let o = $("dropFx"); if (!o) { o = document.createElement("div"); o.id = "dropFx"; o.innerHTML = '<svg><path/></svg><div class="nd-ghost"></div>'; t.parentElement.append(o); } return o; };
-    const nameOf = id => (st.plan.nodes.find(x => x.id === id) || {}).name || "Untitled";
-    const legal = target => { if (!D) return false; if (D.kind !== "move") return true; return target !== D.id && !under(target, D.id); };
-    function findTarget(x, y) {
-      const rz = $("rootDrop"); if (rz && D.kind !== "here") { const r = rz.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top - 6 && y <= r.bottom + 6) return {root: true, el: rz}; }
-      let best = null, bd = 1e9;
-      t.querySelectorAll(".org .nd[data-id]").forEach(el => { const id = el.dataset.id; if (!legal(id)) return;
-        const r = el.getBoundingClientRect(), pad = 18;  // generous zone: around the box and the gap under it
-        if (x < r.left - pad || x > r.right + pad || y < r.top - pad || y > r.bottom + 26) return;
-        const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, inside = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom, dd = inside ? -1 : Math.hypot(x - cx, (y - cy) * 1.4);
-        if (dd < bd) { bd = dd; best = {id, el}; } });
-      return best;
-    }
-    function showFx(tg) {
-      document.querySelectorAll(".drop-ok").forEach(el => el !== (tg && tg.el) && el.classList.remove("drop-ok"));
-      const o = overlay();
-      if (!tg) { o.hidden = true; return; }
-      tg.el.classList.add("drop-ok");
-      if (tg.root || D.kind === "here") { o.hidden = true; return; }
-      const host = t.parentElement, tr = host.getBoundingClientRect(), r = tg.el.getBoundingClientRect();
-      const x0 = r.left + r.width / 2 - tr.left, y0 = r.bottom - tr.top;
-      // the target already has boxes under it: the slot opens at the end of that row (same level, same cluster)
-      const last = tg.el.parentElement.querySelector(":scope>ul>li:last-child>.nd"), lr = last && last.getBoundingClientRect();
-      const gx = lr ? lr.right - tr.left + 18 : x0, gy = lr ? lr.top - tr.top : y0 + 30, mid = lr ? y0 + (lr.top - r.bottom) / 2 : 0;
-      const what = D.kind === "move" ? nameOf(D.id) : "New box";
-      o.hidden = false; o.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:5";
-      const svg = o.querySelector("svg"); svg.setAttribute("width", 1); svg.setAttribute("height", 1);
-      const g = o.querySelector(".nd-ghost"); g.style.top = gy + "px"; g.classList.toggle("side", !!lr);
-      g.innerHTML = `<b>${esc(what)}</b><small>goes here · Level ${depth(tg.id) + 1} · under ${esc(nameOf(tg.id))}</small>`;
-      g.style.left = gx + "px";
-      const gw = g.offsetWidth || 160, gc = lr ? gx + gw / 2 : x0;
-      svg.querySelector("path").setAttribute("d", lr ? `M${x0},${y0} V${mid} H${gc} V${gy}` : `M${x0},${y0} V${gy}`);
-
-    }
-    function endDrag(drop) {
-      if (!D) return; const d = D, tg = D.tg; D = null;
-      document.body.classList.remove("is-dragging"); d.float && d.float.remove(); d.srcEl && d.srcEl.classList.remove("lifted");
-      document.querySelectorAll(".drop-ok").forEach(el => el.classList.remove("drop-ok")); const o = $("dropFx"); if (o) o.hidden = true;
-      if (d.started) { st.justDragged = true; setTimeout(() => st.justDragged = false, 50); }
-      if (!drop || !d.started || !tg) return;
-      const target = tg.root ? null : tg.id;
-      if (d.kind === "move") moveNode(d.id, target);
-      else if (d.kind === "new") addNode(target, d.color);
-      else if (d.kind === "here" && target) { st.plan.nodes.forEach(x => x.here = x.id === target); st.sel = target; touched(); drawMap(); }
-    }
-    function startPress(e, info, srcEl) {
-      if (e.button !== 0 || !st.editing) return;
-      D = {...info, x0: e.clientX, y0: e.clientY, started: false, srcEl, tg: null};
-    }
-    document.addEventListener("pointerdown", e => {
-      if (!st.editing || e.target.closest("input,textarea,select,.nd-x")) return;
-      const b = e.target.closest("#tree .org .nd[data-id], #tray .tnd"); if (b) { startPress(e, {kind: "move", id: b.dataset.id}, b); return; }
-      const c = e.target.closest("#palette .pal"); if (c) startPress(e, c.dataset.here ? {kind: "here"} : {kind: "new", color: c.dataset.new}, c);
-    });
-    document.addEventListener("pointermove", e => {
-      if (!D) return;
-      if (!D.started) { if (Math.hypot(e.clientX - D.x0, e.clientY - D.y0) < 5) return;
-        D.started = true; document.body.classList.add("is-dragging"); if (D.srcEl) D.srcEl.classList.add("lifted");
-        const f = document.createElement("div"); f.className = "drag-float " + (D.kind === "new" ? D.color : D.kind === "move" ? (st.plan.nodes.find(x => x.id === D.id) || {}).color || "" : "");
-        f.innerHTML = D.kind === "here" ? '<i class="ring"></i> We are here' : `<b>${esc(D.kind === "move" ? nameOf(D.id) : "New box")}</b>`;
-        document.body.append(f); D.float = f; }
-      e.preventDefault();
-      D.float.style.transform = `translate(${e.clientX + 12}px, ${e.clientY + 10}px) rotate(-2deg)`;
-      const tg = findTarget(e.clientX, e.clientY);
-      if ((tg && tg.id) !== (D.tg && D.tg.id) || !!(tg && tg.root) !== !!(D.tg && D.tg.root)) { D.tg = tg; showFx(tg); }
-      D.float.classList.toggle("ok", !!tg);
-      if (e.clientY < 60) window.scrollBy(0, -14); else if (e.clientY > innerHeight - 60) window.scrollBy(0, 14);  // auto-scroll near the edges
-    }, {passive: false});
-    document.addEventListener("pointerup", () => endDrag(true));
-    document.addEventListener("pointercancel", () => endDrag(false));
-    document.addEventListener("keydown", e => { if (e.key === "Escape" && D) endDrag(false); });
-    nb.addEventListener("input", e => { const id = e.target.closest("[data-id]")?.dataset.id, f = e.target.dataset.f; if (!id || !f) return;
-      const n = st.plan.nodes.find(x => x.id === id); n[f] = e.target.value; touched(); liveBox(n); });
-    nb.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
-      const nodes = st.plan.nodes, n = nodes.find(x => x.id === st.sel), act = b.dataset.act;
-      if (b.dataset.color !== undefined && n) { n.color = b.dataset.color; touched(); drawMap(); return; }
-      if (act === "here" && n) { const on = !n.here; nodes.forEach(x => x.here = false); n.here = on; touched(); drawMap(); return; }
-      if (act === "root" || (n && (act === "child" || act === "sib"))) {
-        const m = {id: uid(), parent: act === "child" ? n.id : act === "sib" ? (n.parent || null) : null, name: "", kw: "", color: "", num: ""};
-        nodes.push(m); st.sel = m.id; touched(); drawMap(); $("nodeEd").querySelector("input")?.focus(); return; }
-      if (act === "del" && n) removeNode(n.id); });
+  function touched() { st.hasDraft = true; lsSet(draftKey(), {at: new Date().toISOString(), plan: {nonpr: st.plan.nonpr, pr: st.plan.pr}}); }
+  function bindLists() {
     for (const f of ["nonpr", "pr"]) {
       $(f).addEventListener("input", e => { const i = e.target.closest("[data-i]")?.dataset.i; if (i == null) return; st.plan[f][i][e.target.dataset.f] = e.target.value; touched(); });
       $(f).addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b) return;
         if (b.dataset.act === "add") { (st.plan[f] = st.plan[f] || []).push({name: "", note: ""}); touched(); drawList(f, f === "pr" ? "Add PR outlet" : "Add source");
           $(f).querySelector(".row-e:last-of-type input")?.focus(); }
-        if (b.dataset.act === "del") { st.plan[f].splice(+b.closest("[data-i]").dataset.i, 1); touched(); drawMap(); } });
+        if (b.dataset.act === "del") { st.plan[f].splice(+b.closest("[data-i]").dataset.i, 1); touched(); drawLists(); } });
     }
-    $("mmEdit").onclick = () => { st.editing = !st.editing; if (!st.editing) st.plan.nodes = st.plan.nodes.filter(n => n.parent !== "tray" || n.name); if (st.editing && !st.sel) st.sel = (st.plan.nodes[0] || {}).id || null; drawMap(); };
+    $("mmEdit").onclick = () => { st.editing = !st.editing; drawLists(); };
     $("mmSave").onclick = save;
   }
-  async function save() {
+  async function save() {  // saves only the two lists; the cluster map and its hand placements in the same row are kept
     const b = $("mmSave"); b.disabled = true; b.textContent = "Saving…";
     try {
-      const {data: cur} = await SB.from("planning").select("updated_at,updated_by").eq("client", key).maybeSingle();
-      if (cur && st.planAt && cur.updated_at > st.planAt && !confirm(`${(cur.updated_by || "Someone").split("@")[0]} saved this map at ${fmtT(cur.updated_at)}, after you opened it. Overwrite with your version?`)) throw new Error("cancelled");
-      const clean = {nodes: st.plan.nodes.filter(n => n.name || n.kw || st.plan.nodes.some(c => c.parent === n.id)), nonpr: (st.plan.nonpr || []).filter(x => x.name), pr: (st.plan.pr || []).filter(x => x.name)};
+      const {data: cur, error: e1} = await SB.from("planning").select("data,updated_at,updated_by").eq("client", key).maybeSingle();
+      if (e1) throw e1;
+      if (cur && st.planAt && cur.updated_at > st.planAt && !confirm(`${(cur.updated_by || "Someone").split("@")[0]} saved this page at ${fmtT(cur.updated_at)}, after you opened it. Save your lists anyway?`)) throw new Error("cancelled");
+      const lists = {nonpr: (st.plan.nonpr || []).filter(x => x.name), pr: (st.plan.pr || []).filter(x => x.name)};
+      const data = {...((cur && cur.data) || {}), ...lists};
       const now = new Date().toISOString(), email = (window.__me || {}).email || "";
-      const {error} = await SB.from("planning").upsert({client: key, data: clean, updated_at: now, updated_by: email}, {onConflict: "client"});
+      const {error} = await SB.from("planning").upsert({client: key, data, updated_at: now, updated_by: email}, {onConflict: "client"});
       if (error) throw error;
-      st.plan = clean; st.planAt = now; st.planBy = email; st.hasDraft = false; lsSet(draftKey(), null); st.editing = false; st.sel = null; drawMap();
+      st.saved = data; st.plan = {...st.plan, ...lists}; st.planAt = now; st.planBy = email; st.hasDraft = false; lsSet(draftKey(), null); st.editing = false; drawLists();
     } catch (e) { if (e.message !== "cancelled") alert("Not saved: " + (e.message || e)); }
     b.textContent = "Save"; b.disabled = st.store !== "ok";
   }
@@ -328,15 +164,16 @@
   // ---------- page ----------
   function banner() {
     const b = $("banner");
-    if (st.store === "missing") { b.hidden = false; b.innerHTML = `Market map saving is off: the <code>planning</code> table isn't in Supabase yet. Run <code>supabase/planning.sql</code> once in the Supabase SQL editor. Until then you can draft here; the draft stays in this browser only.`; }
-    else if (st.store === "error") { b.hidden = false; b.textContent = "Could not read the saved market map: " + st.storeErr; }
+    if (st.store === "missing") { b.hidden = false; b.innerHTML = `Saving is off: the <code>planning</code> table isn't in Supabase yet. Run <code>supabase/planning.sql</code> once in the Supabase SQL editor. Until then you can draft here; the draft stays in this browser only.`; }
+    else if (st.store === "error") { b.hidden = false; b.textContent = "Could not read the saved planning data: " + st.storeErr; }
     else b.hidden = true;
   }
   async function show() {
     document.title = `${CLIENTS[key][0]} · Planning · Outreach Desk`; $("title").textContent = CLIENTS[key][0] + " planning";
-    st.editing = false; await loadPlan(); banner(); drawMap(); drawRefill(); drawSources();
+    st.editing = false; await loadPlan(); banner(); drawLists(); drawRefill(); drawSources();
+    CatMap.show(key, st.saved, st.trackers[key], st.sites[CLIENTS[key][1]]);
   }
-  bindMap();
+  bindLists();
   (async () => {
     await Shell.mount("planning", key, k => { if (!CLIENTS[k]) return; if (st.hasDraft && st.editing && !confirm("Leave without saving? Your draft stays in this browser.")) return; key = k; history.replaceState(null, "", "?c=" + k); show(); });
     const me = window.__me || {};

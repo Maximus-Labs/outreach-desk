@@ -7,7 +7,8 @@
 <script src="auth.js"></script>
 <script src="shell.js?v=4.4"></script>
 <script src="dr.js"></script>
-<link rel="stylesheet" href="planning.css?v=5">
+<link rel="stylesheet" href="planning.css?v=6">
+<link rel="stylesheet" href="catmap.css?v=1">
 </head><body>
 <div class="shell">
   <nav class="sb" id="sb" aria-label="Views"></nav>
@@ -18,14 +19,30 @@
     </header>
     <div class="banner" id="banner" hidden></div>
 
-    <section class="card board-card" aria-labelledby="mmH">
-      <div class="card-h"><h2 id="mmH">Market map</h2>
-        <div class="legend" aria-label="Colour key"><span><i class="dot green"></i>Direct competitor · pitch first</span><span><i class="dot yellow"></i>Adjacent · pitch next</span><span><i class="dot red"></i>Don't pitch</span><span><i class="ring"></i>We are here</span></div>
-        <div class="acts"><button class="btn ghost" id="mmEdit" aria-pressed="false">Edit</button><button class="btn" id="mmSave" hidden>Save</button></div>
+    <section class="card cm-card" aria-labelledby="cmH">
+      <div class="card-h"><h2 id="cmH">Cluster map</h2>
+        <div class="cm-legend" aria-label="Colour key"><span><i class="sw-s"></i>★ Our category (direct competitors)</span><span><i class="sw-l"></i>Same line</span><span><i class="sw-a"></i>Adjacent market</span><span><i class="sw-o"></i>Not on the tree</span></div>
+        <div class="cm-tools"><input class="cm-q" id="cmQ" type="search" placeholder="Find a domain" aria-label="Find a domain" autocomplete="off"><span id="cmQn" aria-live="polite"></span>
+          <button type="button" class="btn ghost" id="cmKw" aria-pressed="false" title="Show each box's keywords from the Category Map">Keywords</button>
+          <div class="zoom" role="group" aria-label="Zoom"><button type="button" id="cmOut" aria-label="Zoom out">−</button><span id="cmZoom">100%</span><button type="button" id="cmIn" aria-label="Zoom in">+</button><button type="button" id="cmFit">Fit</button></div></div>
       </div>
-      <p class="muted small" id="mmMeta"></p>
-      <div class="board">
-        <div class="b-tree"><button type="button" class="plus" id="addBox" title="New empty box" aria-label="Add a new empty box">+</button><div class="pal-bar" id="palette" hidden></div><div class="tray" id="tray" hidden></div><div id="tree"></div><div id="nodeEd"></div></div>
+      <p class="muted small" id="cmMeta" style="margin:0"></p>
+      <div class="st-k" aria-label="Domain dots"><span class="s-exchanged"><i></i>Exchanged</span><span class="s-replied"><i></i>Replied / agreed</span><span class="s-pitched"><i></i>Pitched</span><span class="s-untapped"><i></i>Not pitched yet</span>
+        <span class="muted">· Reached = emailed. Click a box for its domains · drag a domain onto another box to move it · drag the background to pan, Ctrl + scroll to zoom</span></div>
+      <div class="cm-next" id="cmNext"></div>
+      <div class="cm-view" id="cmView">
+        <div class="cm-canvas" id="cmCanvas"></div>
+        <div class="cm-none" id="cmNone" hidden></div>
+        <aside class="cm-drawer" id="cmDrawer" hidden aria-label="Domains in this cluster"></aside>
+        <div class="cm-flash" id="cmFlash" hidden role="status"></div>
+      </div>
+    </section>
+
+    <section class="card board-card" aria-labelledby="mmH">
+      <div class="card-h"><h2 id="mmH">Sources and refill</h2><span class="muted small" id="mmMeta"></span>
+        <div class="acts"><button class="btn ghost" id="mmEdit" aria-pressed="false">Edit lists</button><button class="btn" id="mmSave" hidden>Save</button></div>
+      </div>
+      <div class="board nb">
         <div class="b-col"><h3>Authoritative non-PR sources</h3><div id="nonpr"></div></div>
         <div class="b-col"><h3>PR</h3><div id="pr"></div></div>
         <div class="b-src"><h3>Sources</h3><div id="sources"></div></div>
@@ -35,5 +52,6 @@
 
   </main>
 </div>
-<script src="planning.js?v=7"></script>
+<script src="catmap.js?v=1"></script>
+<script src="planning.js?v=8"></script>
 </body></html>
