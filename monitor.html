@@ -533,6 +533,8 @@ table.led td.muted { color: var(--text3) }
   const cntOf = (c, fb, ...names) => { const k = c.counts; if (k && typeof k === "object") for (const nm of names) if (typeof k[nm] === "number") return k[nm]; return fb; };
   const hasOurs = c => Array.isArray(c.list_ours);   // "Our work owed" appears once the worker writes list_ours
 
+  // companies that emailed us today (IST), from the worker's daily ledger
+  const todayCos = c => ((c._received || {})[new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10)]) || [];
   function card(c, href) {
     // Older data lacks these totals: derive them from the calendar and the bounce alert.
     const dv = Object.values(c.days || {});
@@ -549,10 +551,9 @@ table.led td.muted { color: var(--text3) }
       : (c.exchange || { companies: 0, swaps: 0 });
     const recv = () => overlay(`Emails received · ${n(c.replies)} companies`, c.ov_received || [], `${c.reply_people || 0} people from ${n(c.replies)} companies`, coCat(c));
     const openOv = () => overlay(`Open threads · ${(c.ov_open || []).length} companies`, c.ov_open || [], "Sorted by where each conversation stands", coCat(c));
-    // Needs our reply: the cloud mail check (same total as the sidebar) when fresh, else the report
-    const mcN = c._mc ? c._mc.total : null;
-    const replyOv = () => c._mc ? overlay(`Needs our reply · ${mcN} threads`, c._mc.groups, "From the mail check " + c._mc.when + " · same count as the sidebar")
-      : overlay(`Needs our reply · ${(c.list_reply || []).length} companies`, c.ov_reply || []);
+    // Needs our reply: ONE source, the worker's per-company list (rebuilt after every 30-min mail check), always companies
+    const replyOv = () => overlay(`Needs our reply · ${(c.list_reply || []).length} companies`, c.ov_reply || [],
+      c.lists_at ? "From the mail check " + new Date(c.lists_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "");
     const toggle = el("div", { class: "cp", role: "group", "aria-label": "Count companies or people" });
     const body = el("div");
     const draw = () => {
@@ -565,7 +566,9 @@ table.led td.muted { color: var(--text3) }
         ["Emails sent", n(c.cos_reached), "companies", () => sentBox(c)],
         ["Emails received", n(cntOf(c, c.replies, "replies", "received")), "companies", recv],
         ["Open threads", String(cntOf(c, (c.ov_open || []).length, "open", "ov_open")), "companies", openOv],
-        ["Needs our reply", String(mcN ?? (c.list_reply || []).length), mcN != null ? "threads" : "companies", replyOv, (mcN ?? (c.list_reply || []).length) > 0],
+        ["Replies received today", String(todayCos(c).length), "companies", () => overlay(`Replies received today · ${todayCos(c).length} companies`,
+          todayCos(c).map(x => ({ company: x, names: [], people: 0, tags: [] })), "Companies that emailed us today (IST). This number only goes up during the day."), false],
+        ["Needs our reply", String((c.list_reply || []).length), "companies", replyOv, (c.list_reply || []).length > 0],
         hasOurs(c) ? ["Our work owed", String(cntOf(c, c.list_ours.length, "list_ours", "ours", "our_work_owed")), "companies", null, c.list_ours.length > 0] : null,
         ["Needs client reply", String(cntOf(c, (c.list_waiting || []).length, "list_waiting", "waiting", "needs_client_reply")), "companies"],
         ["Exchange", String(cntOf(c, ex.companies, "exchanges")), "companies"],
@@ -574,7 +577,7 @@ table.led td.muted { color: var(--text3) }
         ["Emails sent", n(Math.max(c.sent_total || 0, c.sent || 0) || (c.sent_total ?? c.sent)), "people", () => sentBox(c)],
         ["Emails received", String(c.reply_people || 0), "people", recv],
         ["Open threads", String(peopleIn(c.ov_open)), "people", openOv],
-        ["Needs our reply", String(mcN ?? peopleIn(c.ov_reply)), mcN != null ? "threads" : "people", replyOv, (mcN ?? peopleIn(c.ov_reply)) > 0],
+        ["Needs our reply", String(peopleIn(c.ov_reply)), "people", replyOv, peopleIn(c.ov_reply) > 0],
         hasOurs(c) ? ["Our work owed", String(namesIn(c.list_ours)), "people", null, c.list_ours.length > 0] : null,
         ["Needs client reply", String(namesIn(c.list_waiting)), "people"],
         ["Exchange", String(ex.swaps), "exchanges"],
@@ -961,7 +964,7 @@ table.led td.muted { color: var(--text3) }
 
   function renderClient(d) {
     const c = d.client;
-    if (c._mc) c.list_reply = c._mc.list;   // Needs our reply list = the mail check's rows (same count as the sidebar)
+    // Needs our reply list = the worker's list_reply (no second source on the page)
     document.title = `${c.name} · Outreach Desk`;
     $("client-name").textContent = c.name;
     $("client-card").replaceChildren(card(c, null));
@@ -1073,11 +1076,26 @@ table.led td.muted { color: var(--text3) }
   // Domain Ratings come only from Supabase (desk_state "dr"); the worker fills new partner domains with the free Ahrefs call
   const loadDR = async () => { try { await window.whenAuthed; const { data } = await SB.from("desk_state").select("value").eq("key", "dr").maybeSingle();
     const v = data && data.value && data.value.values; return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } };
-  Promise.all([loadSite(), Shell.mailCounts(), loadDR()])
-    .then(([{ data }, mc, drw]) => {
+  // Daily ledger (desk_state "ledger"): the companies that wrote to us each day, kept by the worker and only ever added to.
+  // From its first day on, the calendar / day panel "replies" are these counts, so any past day can be checked by name.
+  const loadLedger = async () => { try { await window.whenAuthed; const { data } = await SB.from("desk_state").select("value").eq("key", "ledger").maybeSingle();
+    return (data && data.value && data.value.days) || {}; } catch (e) { return {}; } };
+  const attachLedger = (d, days) => {
+    for (const c of d.clients || []) {
+      const k = Shell.keyOf(c.slug); c.days = c.days || {}; c._received = {};
+      for (const [day, per] of Object.entries(days || {})) {
+        const cos = (per || {})[k] || [];
+        c._received[day] = cos;
+        const v = c.days[day] || (c.days[day] = [0, 0, 0]); v[1] = cos.length;
+      }
+    }
+  };
+  Promise.all([loadSite(), Shell.mailCounts(), loadDR(), loadLedger()])
+    .then(([{ data }, mc, drw, ledger]) => {
       const d = data.rows;
       DRW = drw || {};
       attachMail(d, mc);
+      attachLedger(d, ledger);
       const when = d.updated ? `Updated ${d.updated} IST` : "";
       for (const id of ["updated", "client-updated", "home-updated"]) { const n = $(id); if (n) n.textContent = when; }
       nav(d);
