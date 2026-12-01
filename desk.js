@@ -265,7 +265,7 @@ function renderWork() {
       <span class="av">${esc(initials(who))}</span>
       <div class="t"><b>${esc(who)}</b><span>${esc(r0.domain || meta.to || "")} · ${esc(c.name || r0.client_name || key)}${t.mailbox ? " · via " + esc(t.mailbox) : ""}</span></div>
       ${st ? `<span class="chip">${esc(st)}</span>` : ""}
-      <div class="acts"><button class="btn ctx-btn" id="ctxBtn">Brief</button><button class="btn" id="skipTop">Skip <span class="k">S</span></button><button class="btn" id="nextBtn">Next <span class="k">J</span></button></div>
+      <div class="acts"><button class="btn ctx-btn" id="ctxBtn">Brief</button><button class="btn" id="liveBtn" title="Both sides are live: record this exchange">Mark live</button><button class="btn" id="skipTop">Skip <span class="k">S</span></button><button class="btn" id="nextBtn">Next <span class="k">J</span></button></div>
     </header>`;
   if (t.loading) {
     $("#work").innerHTML = head + `<div class="wb"><div class="wb-in"><div class="wait"><span class="spin"></span><div><b>Fetching this thread from Gmail…</b>
@@ -292,6 +292,38 @@ function wireHead() {
   $("#nextBtn").onclick = () => step(1);
   $("#skipTop").onclick = e => { e.stopPropagation(); skipThis(e.currentTarget); };
   $("#ctxBtn").onclick = () => $("#app").classList.toggle("ctx-open");
+  const lb = $("#liveBtn"); if (lb) lb.onclick = e => { e.stopPropagation(); markLive(e.currentTarget); };
+}
+// ---------------- Mark live: a completed exchange goes to Supabase (the only store); the sheet gets a copy ----------------
+function markLive(anchor) {
+  if (!S.sel) return;
+  const r0 = rowOf(S.sel.tid) || {}, meta = (S.thread || {}).meta || {}, today = ymd(new Date());
+  let pop = $("#livePop");
+  if (!pop) { pop = document.createElement("div"); pop.id = "livePop"; pop.className = "pop live-pop"; document.body.append(pop); }
+  pop.innerHTML = `<div class="pop-h">Mark this exchange live · both sides</div>
+    <label>Partner domain<input id="lvPartner" value="${esc(r0.domain || (meta.partner || "").split("@")[1] || "")}" placeholder="partner.com"></label>
+    <label>Their page that lists us<input id="lvTheir" type="url" placeholder="https://partner.com/blog/…"></label>
+    <label>Our page that lists them<input id="lvOur" type="url" placeholder="https://our-site.com/blog/…"></label>
+    <div class="pop-row"><label>Their side live<input id="lvTd" type="date" value="${today}"></label><label>Our side live<input id="lvOd" type="date" value="${today}"></label></div>
+    <p class="pop-note">The worker checks both pages for the links and adds the swap at the next mail check (within 30 min). One line per URL if there are several.</p>
+    <div class="pop-row"><button id="lvCancel">Cancel</button><button id="lvSave" class="pri">Save exchange</button></div>`;
+  const r = (anchor || $("#liveBtn")).getBoundingClientRect();
+  pop.style.top = (r.bottom + 6) + "px";
+  pop.style.left = Math.max(8, Math.min(innerWidth - 360, r.right - 340)) + "px";
+  pop.hidden = false;
+  $("#lvCancel").onclick = () => { pop.hidden = true; };
+  $("#lvSave").onclick = async () => {
+    const partner = $("#lvPartner").value.trim(), their = $("#lvTheir").value.trim(), our = $("#lvOur").value.trim();
+    if (!partner || !/^https?:\/\//i.test(their) || !/^https?:\/\//i.test(our)) { toast("Fill the partner domain and both page URLs (starting with https://)", true); return; }
+    try {
+      await addReq("exchange", S.sel.key, S.sel.tid, {action: "add", partner, their_url: their, our_url: our,
+        their_date: $("#lvTd").value || today, our_date: $("#lvOd").value || today});
+      pop.hidden = true;
+      toast(`Saved · ${partner} is checked and counted as an exchange at the next mail check`);
+    } catch (e) { toast(e.message, true); }
+  };
+  setTimeout(() => document.addEventListener("click", function off(e) {
+    if (!pop.contains(e.target)) { pop.hidden = true; document.removeEventListener("click", off); } }), 0);
 }
 // ---------------- Skip with a reason (paid / declined / no reply / later) ----------------
 S.marks = {};   // thread_id -> {reason, until, at, client}: clicks the cloud mail check has not seen yet

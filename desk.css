@@ -213,6 +213,14 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .pop-row{display:flex;gap:4px;padding:2px 4px 6px;align-items:center}
 .pop-row button{width:auto;flex:none;border:1px solid var(--line);padding:5px 8px;font-size:12px}
 .pop-row input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--text);padding:4px;font:12px var(--font);color-scheme:dark}
+.live-pop{width:340px;padding:8px}
+.live-pop label{display:flex;flex-direction:column;gap:3px;padding:4px;font-size:11.5px;color:var(--text2)}
+.live-pop label input{background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--text);padding:6px;font:12.5px var(--font);color-scheme:dark}
+.live-pop .pop-row label{flex:1}
+.live-pop .pop-row{justify-content:flex-end}
+.live-pop .pop-row button{width:auto}
+.live-pop button.pri{background:var(--accent,#3b82f6);border-color:transparent;color:#fff}
+.pop-note{font-size:11px;color:var(--text3);padding:2px 6px 6px;margin:0;line-height:1.45}
 .qi.mk{cursor:default;opacity:.85}
 .qi.mk .undo{margin-top:4px;font-size:11.5px;color:var(--acc);border:1px solid var(--line);border-radius:6px;padding:1px 8px}
 .qi.mk .undo:hover{background:var(--hover)}
