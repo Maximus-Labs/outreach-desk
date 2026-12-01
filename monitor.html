@@ -705,11 +705,23 @@ table.led td.muted { color: var(--text3) }
   const niceMax = v => { const s = v / 4; if (s <= 1) return 4; const p = Math.pow(10, Math.floor(Math.log10(s))); for (const m of [1, 2, 5, 10]) if (m * p >= s) return 4 * m * p; return 4 * s; };
 
   // Until a report has written `trend`, build it from the calendar days and the completed exchanges.
+  // "New exchanges" is rebuilt from the client's exchange list (the same list the card's Exchange counts, one per
+  // pair of pages), by live date; a "Sep 2026" month counts on the 1st, an undated one only in the "All" total.
+  const MONN = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
+  const exDay = x => { const d = String(x.live || "").slice(0, 10); if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+    const m = /([A-Z][a-z]{2})[a-z]* (\d{4})/.exec(String(x.month || "")); return m && MONN[m[1]] ? `${m[2]}-${String(MONN[m[1]]).padStart(2, "0")}-01` : ""; };
+  const nUrls = v => String(v || "").split(/\n+/).filter(u => u.trim()).length;
   const trendOf = c => {
-    if (c.trend) return c.trend;
     const t = {};
-    for (const [d, [s, r, f = 0]] of Object.entries(c.days || {})) t[d] = [s + f, 0, r, 0];
-    for (const x of c.exchanges || []) { const d = (x.live || "").slice(0, 10); if (d) (t[d] || (t[d] = [0, 0, 0, 0]))[3] += 1; }
+    if (c.trend) for (const [d, v] of Object.entries(c.trend)) t[d] = [...v];
+    else for (const [d, [s, r, f = 0]] of Object.entries(c.days || {})) t[d] = [s + f, 0, r, 0];
+    if ((c.exchanges || []).length || !c.trend) {
+      for (const d of Object.keys(t)) t[d][3] = 0;
+      let und = 0;
+      for (const x of c.exchanges || []) { const n = Math.max(1, nUrls(x.their_url), nUrls(x.our_url)), d = exDay(x);
+        if (d) (t[d] || (t[d] = [0, 0, 0, 0]))[3] += n; else und += n; }
+      if (und) t._undated = und;
+    }
     return t;
   };
 
@@ -767,7 +779,7 @@ table.led td.muted { color: var(--text3) }
 
   function perf(box, trend, outs) {   // outs: [{outcomes, client}] for the Replies box when the data has no per-day kinds
     const today = todayIST();
-    const keys = Object.keys(trend || {}).sort();
+    const keys = Object.keys(trend || {}).filter(k => /^\d{4}-/.test(k)).sort(), undated = (trend || {})._undated || 0;
     let range = "28d", group = "day", on = [true, false, false, false], rf = "all";   // rf: which replies the Replies line counts
     const segOf = (opts, cur, set) => el("div", { class: "seg", role: "tablist" }, ...opts.map(([k, lab]) => {
       const b = el("button", { type: "button", role: "tab", "aria-selected": String(k === cur), text: lab });
@@ -803,7 +815,8 @@ table.led td.muted { color: var(--text3) }
       const tiles = el("div", { class: "tiles" }, ...METRICS.map((m, i) => {
         const t = el("button", { type: "button", class: "tile", "aria-pressed": String(on[i]), style: `--tc:${tileCol(i)}` },
           el("span", { class: "tl" }, el("span", { class: "box", text: on[i] ? "✓" : "" }), m.label),
-          el("span", { class: "tv", text: totals[i].toLocaleString("en-IN") }), i === 2 ? g3row : null);
+          el("span", { class: "tv", text: (totals[i] + (i === 3 && range === "all" ? undated : 0)).toLocaleString("en-IN"),
+            title: i === 3 && range === "all" && undated ? `includes ${undated} with no live date` : "" }), i === 2 ? g3row : null);
         t.onclick = () => { on[i] = !on[i]; if (!on.some(Boolean)) on[i] = true; draw(); }; return t;
       }));
       const plot = el("div", { class: "plot" });
@@ -883,7 +896,9 @@ table.led td.muted { color: var(--text3) }
     homeQueue(d);
     homeOutcomes(d);
     const tot = {};
-    for (const c of d.clients) for (const [day, v] of Object.entries(trendOf(c))) { const a = tot[day] || (tot[day] = [0, 0, 0, 0]); v.forEach((x, i) => a[i] = (a[i] || 0) + (x || 0)); }
+    for (const c of d.clients) for (const [day, v] of Object.entries(trendOf(c))) {
+      if (day === "_undated") { tot._undated = (tot._undated || 0) + v; continue; }
+      const a = tot[day] || (tot[day] = [0, 0, 0, 0]); v.forEach((x, i) => a[i] = (a[i] || 0) + (x || 0)); }
     perf($("home-perf"), tot, d.clients.filter(c => c.outcomes).map(c => ({ outcomes: c.outcomes, client: c })));
     $("view-home").hidden = false;
   }
