@@ -23,7 +23,14 @@
   .sb .sb-count:empty{display:none}
   .sb .sb-count.late{background:#e5484d}
   .sb-set{margin-top:auto}
-  .sb-mc{color:#757575}.sb-mc.warn{color:#f5a524}
+  .sb-status{display:grid;gap:2px;padding:10px 12px;border-radius:10px;background:#0c1a13;box-shadow:inset 0 0 0 1px #1d4d35;font-family:Geist,system-ui,sans-serif}
+  .sb-status b{display:flex;align-items:center;gap:8px;font-weight:600;font-size:12.5px;color:#fff}
+  .sb-status b i{width:8px;height:8px;border-radius:50%;background:#3dd68c;flex:none}
+  .sb-status span{font-size:11.5px;color:#9fd9b8}
+  .sb-status.warn{background:#1a1405;box-shadow:inset 0 0 0 1px #5a4410}.sb-status.warn b i{background:#f5a524}.sb-status.warn span{color:#f5d58a}
+  .sb-upd{font:11.5px "Geist Mono",ui-monospace,monospace;color:#757575}.sb-upd:empty{display:none}
+  .sb-out{all:unset;box-sizing:border-box;cursor:pointer;text-align:center;padding:8px 12px;border-radius:8px;font:500 13px Geist,system-ui,sans-serif;color:#fff;background:#1a1a1a;box-shadow:inset 0 0 0 1px #2a2a2a}
+  .sb-out:hover{background:#2a1212;box-shadow:inset 0 0 0 1px #6b2a2a;color:#ffd0d0}.sb-out:focus-visible{outline:2px solid #449afb;outline-offset:2px}
   .sb-worker{display:flex;align-items:center;gap:8px;font-family:Geist,system-ui,sans-serif;color:#ababab}
   .sb-worker i{width:8px;height:8px;border-radius:50%;background:#757575;flex:none}.sb-worker.on i{background:#3dd68c}.sb-worker.off i{background:#f5a524}
   /* client-only side (client.html) */
@@ -36,7 +43,7 @@
   .sb a.sb-btn{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;border-radius:8px;color:#ababab;font-weight:500;font-size:14px;text-decoration:none}
   .sb a.sb-btn:hover{background:#141414;color:#fff}
   .sb a.sb-btn[aria-current="page"]{background:#141414;color:#fff;box-shadow:inset 0 0 0 1px #2a2a2a}
-  .sb-foot{display:grid;gap:6px;font:12px "Geist Mono",ui-monospace,monospace;color:#757575}
+  .sb-foot{display:grid;gap:8px;font:12px "Geist Mono",ui-monospace,monospace;color:#757575}
   .sb-foot a{color:#757575;text-decoration:none}.sb-foot a:hover{color:#fff}
   @media (max-width:860px){.sb{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 16px;border-right:0;border-bottom:1px solid #1f1f1f}
     .sb-list{display:flex;overflow-x:auto;gap:4px;flex:1 1 100%}.sb a.sb-btn{white-space:nowrap}.sb-group{display:none}.sb-set{margin-top:0}.sb-foot{margin-top:0;display:flex;gap:12px;flex-wrap:wrap}}
@@ -90,10 +97,11 @@
       `<span class="sb-group">Clients</span>` +
       CLIENTS.map(([k, slug, n]) => `<a class="sb-btn" data-k="${k}" href="${href(k, slug)}" ${sel === k ? 'aria-current="page"' : ""} title="${esc(n)} · ${countOf(k)} need our reply"><span>${esc(n)}</span><b class="sb-count${lateOf(k) ? " late" : ""}">${countOf(k) || ""}</b></a>`).join("") +
       `</div>` + btn("settings.html", "⚙ Settings", null, page === "settings", 'class="sb-btn sb-set"').replace('class="sb-btn" ', "") +
-      `<div class="sb-foot"><span class="sb-worker ${on === undefined ? "" : on ? "on" : "off"}" id="sbWorker"><i></i><span id="sbWorkerT">${on === undefined ? "Checking…" : on ? "Claude online" : "Claude offline"}</span></span>` +
-      (() => { const m = curMc(); if (!m) return `<span class="sb-mc warn">Mail check: no data</span>`; const age = Date.now() - Date.parse(m.at);
-        return `<span class="sb-mc${age > 90 * 6e4 || m.ok === false ? " warn" : ""}" title="Counts come from the cloud mail check (GitHub, every 30 min)">Mail checked ${new Date(m.at).toLocaleString([], age > 864e5 ? {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"} : {hour: "2-digit", minute: "2-digit"})}${m.ok === false ? " · errors" : ""}</span>`; })() +
-      `<span id="updated">${esc(upd)}</span><a href="#" id="sbOut">Sign out</a></div>`;
+      `<div class="sb-foot">` +
+      (() => { const m = curMc(); if (!m) return `<div class="sb-status warn"><b>Mail check</b><span>No data yet</span></div>`; const age = Date.now() - Date.parse(m.at), bad = age > 90 * 6e4 || m.ok === false;
+        const t = new Date(m.at).toLocaleString([], age > 864e5 ? {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"} : {hour: "2-digit", minute: "2-digit"});
+        return `<div class="sb-status${bad ? " warn" : ""}" title="Counts come from the cloud mail check (every 30 min)"><b><i></i>Mail checked ${t}</b><span>${m.ok === false ? "Last check had errors" : bad ? "Late: next check due" : "Every 30 min · up to date"}</span></div>`; })() +
+      `<span class="sb-upd" id="updated">${esc(upd)}</span><button type="button" class="sb-out" id="sbOut">Sign out</button></div>`;
     if (html === lastHtml) return; lastHtml = html; nav.innerHTML = html;  // no redraw when nothing changed (keeps focus)
     nav.querySelector("#sbOut").onclick = e => { e.preventDefault(); window.signOut && window.signOut(); };
     if (onClient) nav.querySelectorAll("a[data-k]").forEach(a => a.onclick = e => { e.preventDefault(); const k = a.dataset.k;
@@ -215,9 +223,8 @@
       if (!me.role) { noAccess(me.email); return; }
       if (me.role === "client" && page !== "client") { location.replace("client.html"); return; }
       if (me.role === "client") { renderClientSide(me); return; }
-      render(); chatUI(); refreshStatus(); loadChat();
+      render(); refreshStatus();   // the floating Ask Claude chat is switched off (no desk worker answers it now)
       setInterval(() => { if (!document.hidden) refreshStatus(); }, 15000);  // paused while the tab is hidden
-      setInterval(() => { if (!document.querySelector(".cb").hidden) loadChat(); }, 5000);
     },
     setClient, refresh: refreshStatus, mailCounts, keyOf, isFresh: fresh,
     local(o) { Object.assign(local, o || {}); render(); },  // the Reply desk passes its newer mail_counts, unseen Skip clicks and late set

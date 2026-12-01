@@ -139,7 +139,7 @@ function setSync(ok, e) {
   const s = $("#sync"), b = $("#banner"), t = S.lastOk ? S.lastOk.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hour12: false}) : "";
   s.className = "sync " + (ok ? "ok" : "err");
   const mct = S.mc ? new Date(S.mc.at).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hour12: false}) : "";
-  $("#syncTxt").textContent = ok ? `Synced ${t}${mct ? ` · mail checked ${mct}` : ""}${S.online ? "" : " · Claude offline"}` : (t ? `Using ${t} data` : "Not loaded");
+  $("#syncTxt").textContent = ok ? `Synced ${t}${mct ? ` · mail checked ${mct}` : ""}` : (t ? `Using ${t} data` : "Not loaded");
   b.hidden = ok;
   if (!ok) b.textContent = `Couldn't refresh${e && e.message ? ` (${e.message.slice(0, 80)})` : ""}. ${t ? `Showing data from ${t}.` : ""} Retrying…`;
 }
