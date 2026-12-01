@@ -396,7 +396,6 @@ table.led td.muted { color: var(--text3) }
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="auth.js"></script>
 <script src="shell.js?v=4.3"></script>
-<script src="dr.js"></script>
 <script src="drgrowth.js?v=1" defer></script>
 </head>
 <body>
@@ -913,10 +912,9 @@ table.led td.muted { color: var(--text3) }
   }
 
   const day = s => s ? s.slice(0, 10) : "–";
-  const DR = window.DR || {};   // Domain Rating by Ahrefs, per domain: the hand-made dr.js, used only when the worker has no value
   let DRW = {};                 // the worker's Domain Ratings (desk_state "dr" → values), read first
   const drOf = d => { const k = String(d || "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
-    const v = DRW[k] ?? DR[k]; return v == null || v === "" ? "–" : String(v); };
+    const v = DRW[k]; return v == null || v === "" ? "–" : String(v); };
   const drCell = (d, extra = {}) => el("td", { class: "dr num", ...extra }, el("span", { class: "drv", text: drOf(d) }));
   // Who started the exchange (sync.py adds `origin` from exchange_origin.json): us, or the client's team then us.
   const ORIGIN = { client_only: ["Client-led", "client", "The client's team did this exchange end to end."],
@@ -1072,7 +1070,7 @@ table.led td.muted { color: var(--text3) }
           tag: r.kind === "followup" && r.stage ? "Follow-up due" : "", last_at: String((r.kind === "reply" ? r.last_them_at : r.last_us_at) || "").slice(0, 10) })) };
     }
   };
-  // The worker's Domain Ratings (desk_state "dr"); on any error the DR column falls back to dr.js
+  // Domain Ratings come only from Supabase (desk_state "dr"); the worker fills new partner domains with the free Ahrefs call
   const loadDR = async () => { try { await window.whenAuthed; const { data } = await SB.from("desk_state").select("value").eq("key", "dr").maybeSingle();
     const v = data && data.value && data.value.values; return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } };
   Promise.all([loadSite(), Shell.mailCounts(), loadDR()])

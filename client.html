@@ -6,7 +6,6 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="auth.js"></script>
-<script src="dr.js"></script>
 <style>
 :root{
   /* Client view: three numbers, one chart, two short tables. Dark, like the team desk. */
@@ -68,7 +67,8 @@ const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","
 const pretty = d => d ? `${+d.slice(8, 10)} ${MON[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}` : "";
 const short = d => `${+d.slice(8, 10)} ${MON[+d.slice(5, 7) - 1]}`;
 const firstCell = t => { if (t[0] !== '"') return t.split(/[,\n]/)[0]; let o = "", i = 1; for (; i < t.length; i++) { if (t[i] === '"') { if (t[i + 1] === '"') { o += '"'; i++; } else break; } else o += t[i]; } return o; };
-const drOf = d => { const v = (window.DR || {})[String(d || "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0]]; return v == null ? "–" : String(v); };
+let DRS = {};   // partners' Domain Rating, from this client's own site row in Supabase (worker writes rows.dr)
+const drOf = d => { const v = DRS[String(d || "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0]]; return v == null ? "–" : String(v); };
 const link = u => u ? el("a", { href: u, rel: "noopener" , target: "_blank", text: u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") }) : el("span", { class: "empty", text: "–" });
 const addDays = (d, k) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + k); return t.toISOString().slice(0, 10); };
 
@@ -138,6 +138,7 @@ document.getElementById("out").onclick = e => { e.preventDefault(); window.signO
   if (me.role === "admin") $("back").innerHTML = ' · <a href="settings.html">Back to the desk</a>';
   const { data, error } = await SB.from("sheet_tabs").select("rows").eq("tab", "site:" + slug).maybeSingle();
   if (error || !data) throw new Error(error ? error.message : "no data");
+  DRS = data.rows.dr || {};
   render(data.rows);
 })().catch(() => { $("sub").textContent = "The figures could not be loaded. Refresh the page in a minute."; $("upd").textContent = "Not loaded"; });
 </script></body></html>
