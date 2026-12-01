@@ -569,7 +569,7 @@ table.led td.muted { color: var(--text3) }
         ["Needs our reply", String(mcN ?? (c.list_reply || []).length), mcN != null ? "threads" : "companies", replyOv, (mcN ?? (c.list_reply || []).length) > 0],
         hasOurs(c) ? ["Our work owed", String(cntOf(c, c.list_ours.length, "list_ours", "ours", "our_work_owed")), "companies", null, c.list_ours.length > 0] : null,
         ["Needs client reply", String(cntOf(c, (c.list_waiting || []).length, "list_waiting", "waiting", "needs_client_reply")), "companies"],
-        ["Exchange", String(cntOf(c, ex.companies, "exchange_companies")), "companies"],
+        ["Exchange", String(cntOf(c, ex.companies, "exchanges")), "companies"],
       ].filter(Boolean) : [
         ["Emails scheduled", n(c.queued_people ?? c.scheduled), "people"],   // people at those companies, none emailed yet (as Home)
         ["Emails sent", n(Math.max(c.sent_total || 0, c.sent || 0) || (c.sent_total ?? c.sent)), "people", () => sentBox(c)],
@@ -957,6 +957,7 @@ table.led td.muted { color: var(--text3) }
   ];
   const convRow = (x, key) => [el("td", { class: "co", text: x.company }), drCell(x.company), el("td", { text: x.contact || "–" }),
     el("td", {}, stagePill(x.stage), x.reason && key !== "list_paid" ? el("span", { class: "pill", style: "margin-left:6px", text: x.reason }) : null,
+      x.note && key === "list_ours" ? el("span", { class: "pill info", style: "margin-left:6px", text: x.note }) : null,
       x.tag ? el("span", { class: "pill warn", style: "margin-left:6px", text: x.tag }) : null),
     el("td", { class: "when num", text: day(x.last_at) })];
 
