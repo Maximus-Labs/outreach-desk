@@ -303,10 +303,14 @@
     const ts = trackerStats(), by = ts ? ts.by : {}, recs = ts ? ts.recs : [];
     const sum = re => { const l = Object.entries(by).filter(([s]) => re.test(s)); return {n: l.reduce((a, [, v]) => a + v.n, 0), last: l.map(([, v]) => v.last).sort().pop() || "", names: l.map(([s]) => s)}; };
     const pill = (k, t) => `<span class="pill ${k}">${t}</span>`;
-    const ai = sum(/peec|maxvisibility|visibility/i), ah = sum(/ahrefs|backlink/i), dir = sum(/directory|review|g2|capterra/i), prn = sum(/\bpr\b|press|journalist/i);
-    const known = /peec|maxvisibility|visibility|ahrefs|backlink|directory|review|g2|capterra|\bpr\b|press|journalist/i;
+    const ai = sum(/peec|maxvisibility|visibility|citation/i), ah = sum(/ahrefs|backlink/i), dir = sum(/directory|review|g2|capterra/i), prn = sum(/\bpr\b|press|journalist/i);
+    const known = /peec|maxvisibility|visibility|citation|ahrefs|backlink|directory|review|g2|capterra|\bpr\b|press|journalist/i;
     const other = Object.entries(by).filter(([s]) => !known.test(s)).sort((a, b) => b[1].n - a[1].n);
-    const apo = recs.filter(r => r.apollo).length, sent = recs.filter(r => r.sent).length, rep = recs.filter(r => r.rep).length;
+    const apo = recs.filter(r => r.apollo).length;
+    // Teamvoy / MaximusLabs: their prospect sheet has no Email sent? / Replied? values, so those two come from the report
+    // (site:<slug> companies reached / replies) instead of showing 0
+    const site = (st.sites[CLIENTS[key][1]] || {}).rows || {}, noMail = ts && recs.length && !recs.some(r => r.sent || r.rep);
+    const sent = noMail ? (site.companies_reached ?? 0) : recs.filter(r => r.sent).length, rep = noMail ? (site.replies ?? 0) : recs.filter(r => r.rep).length;
     const row = (name, sub, s, status) => `<tr><td><b>${name} ${status}</b><small>${sub}</small></td><td class="r">${s.n || `<span class="muted">0</span>`}</td><td class="r">${s.last ? new Date(s.last + "T00:00:00").toLocaleDateString("en-GB", {day: "numeric", month: "short"}) : `<span class="muted">–</span>`}</td></tr>`;
     const rows = [
       row("AI Visibility", ai.names.join(" · ") || "Peec · MaxVisibility", ai, ai.n ? pill("on", "In use") : pill("part", "Not used")),
