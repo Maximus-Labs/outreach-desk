@@ -790,7 +790,7 @@ table.led td.muted { color: var(--text3) }
   function perf(box, trend, outs) {   // outs: [{outcomes, client}] for the Replies box when the data has no per-day kinds
     const today = todayIST();
     const keys = Object.keys(trend || {}).filter(k => /^\d{4}-/.test(k)).sort(), undated = (trend || {})._undated || 0;
-    let range = "28d", group = "day", on = [true, false, false, false], rf = "all";   // rf: which replies the Replies line counts
+    let range = "all", group = "day", on = [true, false, false, false], rf = "all";   // rf: which replies the Replies line counts
     const segOf = (opts, cur, set) => el("div", { class: "seg", role: "tablist" }, ...opts.map(([k, lab]) => {
       const b = el("button", { type: "button", role: "tab", "aria-selected": String(k === cur), text: lab });
       b.onclick = () => { set(k); draw(); }; return b;
