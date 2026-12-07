@@ -698,7 +698,7 @@ table.led td.muted { color: var(--text3) }
     { label: "Emails sent", color: "#3d8ff0" },
     { label: "New companies reached", color: "#9b7bf0" },
     { label: "Replies (companies)", color: "#1fa067" },
-    { label: "New exchanges", color: "#d95aa0" },
+    { label: "New exchanges (companies)", color: "#d95aa0" },
   ];
   const RANGES = [["7d", "7 days", 7], ["28d", "28 days", 28], ["3m", "3 months", 90], ["all", "All", 0]];
   const GROUPS = [["day", "Day"], ["week", "Week"], ["month", "Month"]];
@@ -725,13 +725,16 @@ table.led td.muted { color: var(--text3) }
     const t = {};
     if (c.trend) for (const [d, v] of Object.entries(c.trend)) t[d] = [...v];
     else for (const [d, [s, r, f = 0]] of Object.entries(c.days || {})) t[d] = [s + f, 0, r, 0];
-    if ((c.exchanges || []).length || !c.trend) {
+    if ((c.exchanges || []).length || !c.trend) {   // one per partner company, on its first live date (as the card's Exchange)
       for (const d of Object.keys(t)) t[d][3] = 0;
+      const first = {};
+      for (const x of c.exchanges || []) { const d = exDay(x), k = x.partner; if (!(k in first) || (d && (!first[k] || d < first[k]))) first[k] = d; }
       let und = 0;
-      for (const x of c.exchanges || []) { const n = Math.max(1, nUrls(x.their_url), nUrls(x.our_url)), d = exDay(x);
-        if (d) (t[d] || (t[d] = [0, 0, 0, 0]))[3] += n; else und += n; }
+      for (const d of Object.values(first)) { if (d) (t[d] || (t[d] = [0, 0, 0, 0]))[3] += 1; else und += 1; }
       if (und) t._undated = und;
     }
+    // replies per day = the worker's ledger (same as the calendar) for every day it covers
+    for (const [d, cos] of Object.entries(c._received || {})) (t[d] || (t[d] = [0, 0, 0, 0]))[2] = cos.length;
     return t;
   };
 
@@ -768,8 +771,8 @@ table.led td.muted { color: var(--text3) }
     return el("div", { class: "obar cbar", style: `height:${h}px`, role: "img", "aria-label": CATS.filter(([k]) => keys.includes(k)).map(([k, l]) => `${l} ${n[k] || 0}`).join(", ") },
       ...CATS.filter(([k]) => keys.includes(k) && n[k]).map(([k, l, col]) => el("i", { title: `${l} ${n[k]}`, class: k === "away" ? "away" : null, style: `width:${n[k] / t * 100}%;background:${col}` }))); };
   const ALL = CATS.map(([k]) => k);
-  // Three groups of replies (live exchanges are counted on their own).
-  const G3 = [["pos", "Interested", "#1fa067", ["agreed", "talks"]], ["neg", "Not interested", "#e0525f", ["paid", "bar", "declined"]], ["hold", "On hold", "#8a8a94", ["away"]]];
+  // Four groups of replies: together they add up to every company that replied (Exchanged = link live).
+  const G3 = [["live", "Exchanged", "#d95aa0", ["live"]], ["pos", "Interested", "#1fa067", ["agreed", "talks"]], ["neg", "Not interested", "#e0525f", ["paid", "bar", "declined"]], ["hold", "On hold", "#8a8a94", ["away"]]];
   const G3OF = Object.fromEntries(G3.flatMap(([g, , , ks]) => ks.map(k => [k, g])));
   const g3n = n => Object.fromEntries(G3.map(([g, , , ks]) => [g, ks.reduce((a, k) => a + (n[k] || 0), 0)]));
   const g3why = n => Object.fromEntries(G3.map(([g, , , ks]) => [g, ks.filter(k => n[k]).map(k => `${CATS.find(c => c[0] === k)[1]} ${n[k]}`).join(" · ")]));
