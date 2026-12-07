@@ -733,8 +733,6 @@ table.led td.muted { color: var(--text3) }
       for (const d of Object.values(first)) { if (d) (t[d] || (t[d] = [0, 0, 0, 0]))[3] += 1; else und += 1; }
       if (und) t._undated = und;
     }
-    // replies per day = the worker's ledger (same as the calendar) for every day it covers
-    for (const [d, cos] of Object.entries(c._received || {})) (t[d] || (t[d] = [0, 0, 0, 0]))[2] = cos.length;
     return t;
   };
 
