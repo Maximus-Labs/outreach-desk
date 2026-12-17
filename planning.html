@@ -5,10 +5,10 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Roboto:wght@400;500&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="auth.js"></script>
-<script src="shell.js?v=4.4"></script>
+<script src="shell.js?v=4.5"></script>
 <script src="dr.js"></script>
-<link rel="stylesheet" href="planning.css?v=6">
-<link rel="stylesheet" href="catmap.css?v=1">
+<link rel="stylesheet" href="planning.css?v=8">
+<link rel="stylesheet" href="catmap.css?v=3">
 </head><body>
 <div class="shell">
   <nav class="sb" id="sb" aria-label="Views"></nav>
@@ -20,38 +20,34 @@
     <div class="banner" id="banner" hidden></div>
 
     <section class="card cm-card" aria-labelledby="cmH">
-      <div class="card-h"><h2 id="cmH">Cluster map</h2>
-        <div class="cm-legend" aria-label="Colour key"><span><i class="sw-s"></i>★ Our category (direct competitors)</span><span><i class="sw-l"></i>Same line</span><span><i class="sw-a"></i>Adjacent market</span><span><i class="sw-o"></i>Not on the tree</span></div>
-        <div class="cm-tools"><input class="cm-q" id="cmQ" type="search" placeholder="Find a domain" aria-label="Find a domain" autocomplete="off"><span id="cmQn" aria-live="polite"></span>
-          <button type="button" class="btn ghost" id="cmKw" aria-pressed="false" title="Show each box's keywords from the Category Map">Keywords</button>
-          <div class="zoom" role="group" aria-label="Zoom"><button type="button" id="cmOut" aria-label="Zoom out">−</button><span id="cmZoom">100%</span><button type="button" id="cmIn" aria-label="Zoom in">+</button><button type="button" id="cmFit">Fit</button></div></div>
+      <h2 id="cmH" class="sr">Cluster map</h2>
+      <div class="cm-bar">
+        <label class="cm-ck" title="Show each box's keywords from the Category Map"><input type="checkbox" id="cmKw"> Cluster map</label>
+        <input class="cm-q" id="cmQ" type="search" placeholder="Find a domain or keyword" aria-label="Find a domain or keyword" autocomplete="off">
+        <div class="zoom" role="group" aria-label="Zoom"><button type="button" id="cmOut" aria-label="Zoom out">−</button><button type="button" id="cmIn" aria-label="Zoom in">+</button></div>
       </div>
-      <p class="muted small" id="cmMeta" style="margin:0"></p>
-      <div class="st-k" aria-label="Domain dots"><span class="s-exchanged"><i></i>Exchanged</span><span class="s-replied"><i></i>Replied / agreed</span><span class="s-pitched"><i></i>Pitched</span><span class="s-untapped"><i></i>Not pitched yet</span>
-        <span class="muted">· Reached = emailed. Click a box for its domains · drag a domain onto another box to move it · drag the background to pan, Ctrl + scroll to zoom</span></div>
-      <div class="cm-next" id="cmNext"></div>
+      <p class="cm-qn" id="cmQn" aria-live="polite"></p>
       <div class="cm-view" id="cmView">
-        <div class="cm-canvas" id="cmCanvas"></div>
         <div class="cm-none" id="cmNone" hidden></div>
-        <aside class="cm-drawer" id="cmDrawer" hidden aria-label="Domains in this cluster"></aside>
-        <div class="cm-flash" id="cmFlash" hidden role="status"></div>
+        <div id="cmCanvas"></div>
       </div>
+      <aside class="cm-drawer" id="cmDrawer" hidden aria-label="Domains in this cluster"></aside>
+      <div class="cm-flash" id="cmFlash" hidden role="status"></div>
     </section>
 
-    <section class="card board-card" aria-labelledby="mmH">
-      <div class="card-h"><h2 id="mmH">Sources and refill</h2><span class="muted small" id="mmMeta"></span>
-        <div class="acts"><button class="btn ghost" id="mmEdit" aria-pressed="false">Edit lists</button><button class="btn" id="mmSave" hidden>Save</button></div>
-      </div>
-      <div class="board nb">
-        <div class="b-col"><h3>Authoritative non-PR sources</h3><div id="nonpr"></div></div>
-        <div class="b-col"><h3>PR</h3><div id="pr"></div></div>
-        <div class="b-src"><h3>Sources</h3><div id="sources"></div></div>
-        <div class="b-rf"><div class="rf-h"><h3>Refill by day</h3><span class="muted small" id="rfMeta"></span></div><div class="tbl-wrap" id="refill"></div></div>
-      </div>
-    </section>
+    <div class="pl-low">
+      <section class="card" aria-labelledby="rfH">
+        <div class="card-h"><h2 id="rfH">Refill log</h2><span class="muted small" id="rfMeta"></span></div>
+        <div class="tbl-wrap" id="refill"></div>
+      </section>
+      <section class="card" aria-labelledby="srcH">
+        <div class="card-h"><h2 id="srcH">Authority sources</h2></div>
+        <div id="sources"></div>
+      </section>
+    </div>
 
   </main>
 </div>
-<script src="catmap.js?v=1"></script>
-<script src="planning.js?v=8"></script>
+<script src="catmap.js?v=3"></script>
+<script src="planning.js?v=10"></script>
 </body></html>

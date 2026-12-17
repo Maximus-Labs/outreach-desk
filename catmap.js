@@ -1,6 +1,6 @@
 // Cluster map (Planning page): the client's Category Map (imported from its Content Plan workbook by
-// tools/catmap_import.py into Supabase planning.data.catmap) drawn as a canvas with the sheet's layout and colours.
-// Every domain in the client's Outreach Tracker (Supabase tracker:<key>) and every exchange partner (site:<slug>) is
+// tools/catmap_import.py into Supabase planning.data.catmap) drawn as a tree: the main line from the root down to the ★,
+// the side clusters below it, then the "not a cluster" bins. Box colour = coverage. Every domain in the client's Outreach Tracker (Supabase tracker:<key>) and every exchange partner (site:<slug>) is
 // dropped into the box whose keywords appear in its article URL; a person can move a domain to another box
 // (saved in planning.data.catmap_assign). Each box shows how many domains we reached; click it for the list.
 window.CatMap = (() => {
@@ -18,7 +18,7 @@ window.CatMap = (() => {
     replied: [3, "Replied", "They replied"], pitched: [2, "Pitched", "Emailed, no reply yet"],
     untapped: [1, "Not pitched", "Found, not emailed yet"], skipped: [0, "Skipped", "Checked and left out (no people, below threshold, blocked…)"]};
   const reached = s => ST[s][0] >= 2;
-  const S = {key: "", cm: null, assign: {}, doms: [], boxOf: {}, scale: 1, x: 0, y: 0, kw: false, open: null, filter: "all", q: ""};
+  const S = {key: "", cm: null, shape: null, assign: {}, doms: [], scale: 1, kw: false, open: null, filter: "all", q: ""};
 
   // ---------- placement: the same rule as tools/catmap_import.py's notes ----------
   function matcher(cm) {
@@ -75,12 +75,23 @@ window.CatMap = (() => {
   }
 
   // ---------- data in / out ----------
+  // The page shows only the main line (root down to the ★ box) and the side ("adj") boxes. Branches under the ★
+  // (line boxes in a lower band, and any box drawn inside a group) are folded into their nearest kept box: the ★.
+  function shape(cm) {
+    const bi = b => cm.bands.indexOf(b.band), star = cm.boxes.find(b => b.kind === "star");
+    const main = cm.boxes.filter(b => !b.parent && (b.kind === "line" || b.kind === "star") && (!star || bi(b) <= bi(star)))
+      .sort((a, b) => bi(a) - bi(b) || a.slot - b.slot);
+    const side = cm.boxes.filter(b => !b.parent && b.kind === "adj");
+    const kept = new Set([...main, ...side].map(b => b.id)), fold = (star || main[main.length - 1] || {}).id, remap = {};
+    for (const b of cm.boxes) if (!kept.has(b.id)) remap[b.id] = b.parent && kept.has(b.parent) ? b.parent : fold;
+    return {main, side, remap};
+  }
   function load(key, plan, tracker, site) {
-    S.key = key; S.cm = plan && plan.catmap; S.assign = (plan && plan.catmap_assign) || {}; S.open = null; S.q = "";
-    if (!S.cm) { S.doms = []; return; }
-    const place = matcher(S.cm);
-    S.doms = collect(tracker, site).map(d => { const auto = place(d.dom, d.url, d.cat), man = S.assign[d.dom];
-      return {...d, auto, box: man && (man === "unplaced" || man.startsWith("side:") || S.cm.boxes.some(b => b.id === man)) ? man : auto.id, manual: !!man}; });
+    S.key = key; S.cm = plan && plan.catmap; S.assign = (plan && plan.catmap_assign) || {}; S.open = null;
+    if (!S.cm) { S.doms = []; S.shape = null; return; }
+    const place = matcher(S.cm), sh = S.shape = shape(S.cm), rm = id => sh.remap[id] || id;
+    S.doms = collect(tracker, site).map(d => { const a = place(d.dom, d.url, d.cat), auto = {...a, id: rm(a.id)}, man = S.assign[d.dom];
+      return {...d, auto, box: man && (man === "unplaced" || man.startsWith("side:") || S.cm.boxes.some(b => b.id === man)) ? rm(man) : auto.id, manual: !!man}; });
   }
   async function saveAssign(dom, to) {
     const {data: cur, error: e1} = await SB.from("planning").select("data").eq("client", S.key).maybeSingle();
@@ -95,67 +106,47 @@ window.CatMap = (() => {
 
   // ---------- drawing ----------
   const boxes = () => S.cm.boxes;
+  const shown = () => [...S.shape.main, ...S.shape.side];
   const nameOf = id => id === "unplaced" ? "Not placed yet" : id.startsWith("side:") ? (SIDE.find(s => "side:" + s[0] === id) || [, id])[1] : ((boxes().find(b => b.id === id) || {}).name || id);
-  const kindLabel = b => b.kind === "star" ? "★ " + (S.cm.title.match(/–\s*(.+?)\s*\(/) || [, "Our"])[1].replace(/ AI$/, "") + "'s category" : b.kind === "adj" ? "Adjacent" : "Same line";
+  const kindLabel = b => b.kind === "star" ? "★ " + (S.cm.title.match(/–\s*(.+?)\s*\(/) || [, "Our"])[1].replace(/ AI$/, "") + "'s category" : b.kind === "adj" ? "Side cluster" : "Main line";
   function stats(id) {
     const l = S.doms.filter(d => d.box === id), c = s => l.filter(d => d.status === s).length;
     return {all: l.length, reached: l.filter(d => reached(d.status)).length, replied: c("replied") + c("agreed"), exchanged: c("exchanged"),
       untapped: c("untapped"), skipped: c("skipped"), list: l};
   }
   const order = (a, b) => ST[b.status][0] - ST[a.status][0] || a.dom.localeCompare(b.dom);
-  function boxHtml(b, sub) {
-    const s = stats(b.id), pct = s.all ? Math.round(100 * s.reached / s.all) : 0, hit = S.q && s.list.some(d => d.dom.includes(S.q));
-    const top = s.list.slice().sort(order).slice(0, 40);
-    return `<div class="cm-box k-${b.kind}${sub ? " sub" : ""}${s.reached ? " on" : ""}${hit ? " hit" : ""}${S.open === b.id ? " open" : ""}" data-box="${b.id}" role="button" tabindex="0"
-        aria-label="${esc(b.name)}: ${s.reached} domains reached of ${s.all}">
-      <div class="cm-h"><span class="cm-n">${b.kind === "star" ? "★ " : ""}${esc(b.name)}</span>${sub ? "" : `<span class="cm-k">${kindLabel(b)}</span>`}</div>
-      ${b.desc && !sub ? `<p class="cm-d">${esc(b.desc.split(" · ")[0])}</p>` : ""}
-      <div class="cm-num"><b>${s.reached}</b><span>reached</span><em>of ${s.all} found</em></div>
-      <div class="cm-pb" title="${pct}% of the domains found in this cluster were emailed"><i style="width:${pct}%"></i></div>
-      <div class="cm-sub">${s.exchanged ? `<span class="x">${s.exchanged} exchanged</span>` : ""}${s.replied ? `<span class="r">${s.replied} replied</span>` : ""}<span class="u">${s.untapped} not pitched</span></div>
-      ${top.length ? `<ul class="cm-dl">${top.map(d => `<li draggable="true" data-dom="${esc(d.dom)}" class="s-${d.status}${S.q && d.dom.includes(S.q) ? " hit" : ""}" title="${esc(ST[d.status][1] + " · drag to another box to move it")}"><i></i>${esc(d.dom)}</li>`).join("")}${s.all > top.length ? `<li class="more">+${s.all - top.length} more · open</li>` : ""}</ul>` : `<p class="cm-empty">No domains yet</p>`}
-      ${S.kw && b.kws.length ? `<table class="cm-kw">${b.kws.slice(0, 6).map(k => `<tr><td>${esc(k[0])}</td><td>${k[1].toLocaleString()}</td></tr>`).join("")}${b.kws.length > 6 ? `<tr><td colspan="2" class="muted">+${b.kws.length - 6} more keywords</td></tr>` : ""}</table>` : ""}
+  const cov = s => s.exchanged ? "c-live" : s.reached ? "c-reached" : "c-none";
+  const covTxt = s => s.exchanged ? "has a live exchange" : s.reached ? "domains reached, none live yet" : "nobody reached yet";
+  // a box matches a search by its domains, its name or its keywords (a folded box's keywords count for the box it went into)
+  const words = id => boxes().filter(x => x.id === id || S.shape.remap[x.id] === id).flatMap(x => [x.name, ...x.kws.map(k => k[0])]);
+  const hitBox = id => !!S.q && (S.doms.some(d => d.box === id && d.dom.includes(S.q)) || words(id).some(w => String(w).toLowerCase().includes(S.q)));
+  function boxHtml(b, tag) {
+    const s = stats(b.id), pct = s.all ? Math.round(100 * s.reached / s.all) : 0;
+    return `<div class="cm-box ${cov(s)}${b.kind === "star" ? " k-star" : ""}${hitBox(b.id) ? " hit" : ""}${S.open === b.id ? " open" : ""}" data-box="${b.id}" role="button" tabindex="0"
+        aria-label="${esc(b.name)}: ${s.all} domains, ${s.reached} reached, ${s.exchanged} live · ${covTxt(s)}">
+      <div class="cm-h"><span class="cm-n">${b.kind === "star" ? "★ " : ""}${esc(b.name)}</span>${tag ? `<span class="cm-k">${esc(tag)}</span>` : ""}</div>
+      <div class="cm-pb" title="${s.reached} of ${s.all} domains reached (${pct}%)"><i style="width:${pct}%"></i></div>
+      <div class="cm-chips"><span>${s.all} domains</span><span>${s.reached} reached</span><span class="lv">${s.exchanged} live</span></div>
+      ${S.kw && b.kws.length ? `<table class="cm-kw">${b.kws.slice(0, 6).map(k => `<tr><td>${esc(k[0])}</td><td>${Number(k[1] || 0).toLocaleString()}</td></tr>`).join("")}${b.kws.length > 6 ? `<tr><td colspan="2" class="muted">+${b.kws.length - 6} more keywords</td></tr>` : ""}</table>` : ""}
     </div>`;
   }
-  function sideHtml(id, label, note) {
-    const s = stats(id), hit = S.q && s.list.some(d => d.dom.includes(S.q)), top = s.list.slice().sort(order).slice(0, 30);
-    return `<div class="cm-box k-side${hit ? " hit" : ""}${S.open === id ? " open" : ""}" data-box="${esc(id)}" role="button" tabindex="0">
-      <div class="cm-h"><span class="cm-n">${esc(label)}</span></div>${note ? `<p class="cm-d">${esc(note)}</p>` : ""}
-      <div class="cm-num"><b>${s.reached}</b><span>reached</span><em>of ${s.all}</em></div>
-      ${top.length ? `<ul class="cm-dl">${top.map(d => `<li draggable="true" data-dom="${esc(d.dom)}" class="s-${d.status}${S.q && d.dom.includes(S.q) ? " hit" : ""}"><i></i>${esc(d.dom)}</li>`).join("")}${s.all > top.length ? `<li class="more">+${s.all - top.length} more · open</li>` : ""}</ul>` : `<p class="cm-empty">None</p>`}</div>`;
+  function binHtml(id, label) {
+    const s = stats(id);
+    return `<button type="button" class="cm-bin${hitBox(id) ? " hit" : ""}${S.open === id ? " open" : ""}" data-box="${esc(id)}" aria-label="${esc(label)}: ${s.all} domains, ${s.reached} reached">
+      <span>${esc(label)}</span><b>${s.all}</b></button>`;
   }
   function draw() {
     if (!$("cmCanvas")) return;
     $("cmNone").hidden = !!S.cm; $("cmCanvas").hidden = !S.cm;
     if (!S.cm) { $("cmNone").innerHTML = `<b>No cluster map for this client yet</b><span>The map is built from the client's Content Plan workbook (its "Category Map" sheet). Share the workbook and it gets imported; the domains then fill in by themselves.</span>`;
-      $("cmMeta").textContent = ""; $("cmNext").innerHTML = ""; $("cmDrawer").hidden = true; return; }
-    const slots = S.cm.slots, bands = [...S.cm.bands, "_side"];
-    const tot = {all: S.doms.length, reached: S.doms.filter(d => reached(d.status)).length, rep: S.doms.filter(d => d.status === "replied" || d.status === "agreed").length,
-      ex: S.doms.filter(d => d.status === "exchanged").length, un: S.doms.filter(d => d.box === "unplaced").length};
-    $("cmMeta").innerHTML = `${tot.reached} of ${tot.all} domains reached · ${tot.rep} replied · ${tot.ex} exchanged${tot.un ? ` · ${tot.un} not placed yet` : ""}
-      <span class="muted"> · Map from ${esc(S.cm.source)}, imported ${new Date(S.cm.imported_at).toLocaleDateString("en-GB", {day: "numeric", month: "short"})}</span>`;
-    // pitch next: clusters with the most domains found but not emailed yet, our own line first
-    const rank = boxes().map(b => ({b, s: stats(b.id)})).filter(x => x.s.untapped > 0)
-      .sort((a, b) => b.s.untapped - a.s.untapped).slice(0, 6);
-    $("cmNext").innerHTML = rank.length ? `<span class="lbl">Pitch next</span>` + rank.map(x => `<button type="button" class="nx k-${x.b.kind}" data-box="${x.b.id}" title="${esc(`${x.s.untapped} domains found in this cluster, not emailed yet · ${x.s.reached} reached so far`)}">
-        <i class="dot"></i>${esc(x.b.name)}<b>${x.s.untapped}</b><small>${x.s.reached ? x.s.reached + " reached" : "untouched"}</small></button>`).join("") : "";
-    const cols = `grid-template-columns:118px repeat(${slots}, 250px)`;
-    let html = `<div class="cm-grid" style="${cols}">`;
-    bands.forEach((band, i) => {
-      const row = `grid-row:${i + 1}`;
-      if (band === "_side") {
-        html += `<div class="cm-band side" style="${row}">Not on the market tree</div>`;
-        html += `<div class="cm-cell side" style="${row};grid-column:2 / span ${slots}">${SIDE.map(s => sideHtml("side:" + s[0], s[1], "")).join("")}${sideHtml("unplaced", "Not placed yet", "No box keyword in the article URL · drag a domain onto a box")}</div>`;
-        return;
-      }
-      html += `<div class="cm-band" style="${row}">${esc(band)}</div>`;
-      const top = boxes().filter(b => b.band === band && !b.parent);
-      for (const b of top) {
-        const kids = boxes().filter(k => k.parent === b.id);
-        html += `<div class="cm-cell" style="${row};grid-column:${b.slot + 2} / span ${b.span}">${kids.length ? `<div class="cm-group"><div class="cm-gh">${esc(b.name)}</div>${kids.map(k => boxHtml(k, true)).join("")}</div>` : boxHtml(b)}</div>`;
-      }
-    });
-    $("cmCanvas").innerHTML = html + `</div>`;
+      $("cmDrawer").hidden = true; return; }
+    const {main, side} = S.shape, last = main.length - 1;
+    const tag = (b, i) => b.kind === "star" ? "Our category" : i === 0 ? "Root" : "";
+    const link = `<div class="cm-link" aria-hidden="true"><i></i></div>`;
+    $("cmCanvas").innerHTML = `<div class="cm-tree">${main.map((b, i) => boxHtml(b, tag(b, i)) + (i < last ? link : "")).join("")}</div>
+      ${side.length ? `<h3 class="cm-sh">Side clusters</h3><div class="cm-side">${side.map(b => boxHtml(b, "")).join("")}</div>` : ""}
+      <h3 class="cm-sh">Not a cluster</h3><div class="cm-bins">${SIDE.map(s => binHtml("side:" + s[0], s[1])).join("")}${binHtml("unplaced", "Not placed yet")}</div>
+      <p class="cm-key"><span><i class="c-live"></i>Live exchange</span><span><i class="c-reached"></i>Reached, none live</span><span><i class="c-none"></i>Nobody reached</span></p>`;
     apply(); drawDrawer();
   }
 
@@ -164,12 +155,12 @@ window.CatMap = (() => {
     const d = $("cmDrawer"); if (!S.open) { d.hidden = true; return; }
     const id = S.open, b = boxes().find(x => x.id === id), s = stats(id);
     const f = S.filter, list = s.list.filter(x => f === "all" || (f === "reached" ? reached(x.status) : f === "replied" ? (x.status === "replied" || x.status === "agreed" || x.status === "exchanged") : x.status === f)).sort(order);
-    const opts = [...boxes().map(x => [x.id, (x.parent ? "  · " : "") + x.name]), ...SIDE.map(x => ["side:" + x[0], x[1]]), ["unplaced", "Not placed yet"]];
+    const opts = [...shown().map(x => [x.id, x.name]), ...SIDE.map(x => ["side:" + x[0], x[1]]), ["unplaced", "Not placed yet"]];
     const tab = (k, l, n) => `<button type="button" class="tb" data-f="${k}" aria-pressed="${f === k}">${l} <b>${n}</b></button>`;
     d.hidden = false;
-    d.innerHTML = `<div class="dr-h"><div><p class="eyebrow">${b ? esc(kindLabel(b)) + (b.parent ? " · " + esc(nameOf(b.parent)) : "") : "Not on the market tree"}</p><h3>${b && b.kind === "star" ? "★ " : ""}${esc(nameOf(id))}</h3></div>
+    d.innerHTML = `<div class="dr-h"><div><p class="eyebrow">${b ? esc(kindLabel(b)) : "Not a cluster"}</p><h3>${b && b.kind === "star" ? "★ " : ""}${esc(nameOf(id))}</h3></div>
         <button type="button" class="ibtn" data-close aria-label="Close">×</button></div>
-      <div class="dr-n"><span><b>${s.reached}</b> reached</span><span><b>${s.replied}</b> replied</span><span><b>${s.exchanged}</b> exchanged</span><span><b>${s.untapped}</b> not pitched</span>${s.skipped ? `<span><b>${s.skipped}</b> skipped</span>` : ""}</div>
+      <div class="dr-n"><span><b>${s.reached}</b> reached</span><span><b>${s.replied}</b> replied</span><span><b>${s.exchanged}</b> live</span><span><b>${s.untapped}</b> not pitched</span>${s.skipped ? `<span><b>${s.skipped}</b> skipped</span>` : ""}</div>
       <div class="tabs">${tab("all", "All", s.all)}${tab("reached", "Reached", s.reached)}${tab("replied", "Replied", s.replied + s.exchanged)}${tab("untapped", "Not pitched", s.untapped)}</div>
       <div class="dr-l">${list.length ? list.map(x => `<div class="dr-r s-${x.status}">
           <div class="dr-a"><i></i><b>${esc(x.dom)}</b><span class="pill">${ST[x.status][1]}</span></div>
@@ -180,49 +171,26 @@ window.CatMap = (() => {
         : `<p class="muted" style="padding:12px 2px">No domains here.</p>`}</div>
       ${b && (b.kws.length || b.notes.length || b.desc) ? `<details class="dr-k"><summary>Keywords and notes from the Category Map</summary>
         ${b.desc ? `<p class="small">${esc(b.desc)}</p>` : ""}
-        ${b.kws.length ? `<table><thead><tr><th>Keyword</th><th>Vol (US)</th><th>KD · DR</th><th>Page</th></tr></thead><tbody>${b.kws.map(k => `<tr><td>${esc(k[0])}</td><td>${k[1].toLocaleString()}</td><td>${esc(k[2])}</td><td>${esc(k[3])}</td></tr>`).join("")}</tbody></table>` : ""}
+        ${b.kws.length ? `<table><thead><tr><th>Keyword</th><th>Vol (US)</th><th>KD · DR</th><th>Page</th></tr></thead><tbody>${b.kws.map(k => `<tr><td>${esc(k[0])}</td><td>${Number(k[1] || 0).toLocaleString()}</td><td>${esc(k[2])}</td><td>${esc(k[3])}</td></tr>`).join("")}</tbody></table>` : ""}
         ${b.notes.map(n => `<p class="small muted">${esc(n)}</p>`).join("")}</details>` : ""}`;
   }
 
-  // ---------- canvas: pan (drag the background, wheel), zoom (ctrl/⌘ + wheel, buttons) ----------
-  function apply() { const c = $("cmCanvas"); c.style.transform = `translate(${S.x}px,${S.y}px) scale(${S.scale})`; $("cmZoom").textContent = Math.round(S.scale * 100) + "%"; }
-  function fit() {
-    const v = $("cmView"), g = $("cmCanvas").firstElementChild; if (!g) return;
-    S.scale = Math.min(1, Math.max(.35, (v.clientWidth - 24) / g.scrollWidth)); S.x = 12; S.y = 12; apply();
-  }
-  function zoomAt(f, cx, cy) {
-    const v = $("cmView").getBoundingClientRect(), px = (cx ?? v.left + v.width / 2) - v.left, py = (cy ?? v.top + v.height / 2) - v.top;
-    const ns = Math.min(1.6, Math.max(.3, S.scale * f)); S.x = px - (px - S.x) * ns / S.scale; S.y = py - (py - S.y) * ns / S.scale; S.scale = ns; apply();
-  }
+  // ---------- zoom (− / +) and events ----------
+  function apply() { $("cmCanvas").style.zoom = S.scale; }
+  const zoomBy = d => { S.scale = Math.min(1.4, Math.max(.6, Math.round((S.scale + d) * 10) / 10)); apply(); };
   function bind() {
-    const v = $("cmView");
-    let P = null;
-    v.addEventListener("pointerdown", e => { if (e.button !== 0 || e.target.closest(".cm-box,button,a,input,select")) return; P = {x: e.clientX - S.x, y: e.clientY - S.y}; v.classList.add("panning"); v.setPointerCapture(e.pointerId); });
-    v.addEventListener("pointermove", e => { if (!P) return; S.x = e.clientX - P.x; S.y = e.clientY - P.y; apply(); });
-    const end = () => { P = null; v.classList.remove("panning"); }; v.addEventListener("pointerup", end); v.addEventListener("pointercancel", end);
-    v.addEventListener("wheel", e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX, e.clientY); }
-      else if (e.target.closest(".cm-dl")) return;  // scroll a box's domain list
-      else { e.preventDefault(); S.x -= e.deltaX; S.y -= e.deltaY; apply(); } }, {passive: false});
-    $("cmIn").onclick = () => zoomAt(1.15); $("cmOut").onclick = () => zoomAt(1 / 1.15); $("cmFit").onclick = fit;
-    $("cmKw").onclick = () => { S.kw = !S.kw; $("cmKw").setAttribute("aria-pressed", S.kw); draw(); };
+    $("cmIn").onclick = () => zoomBy(.1); $("cmOut").onclick = () => zoomBy(-.1);
+    $("cmKw").onchange = e => { S.kw = e.target.checked; draw(); };
     $("cmQ").addEventListener("input", e => { S.q = e.target.value.trim().toLowerCase(); draw();
-      const m = S.q && S.doms.find(d => d.dom.includes(S.q)); $("cmQn").textContent = S.q ? (m ? `In: ${nameOf(m.box)}` : "Not in the tracker") : ""; });
+      if (!S.q || !S.cm) { $("cmQn").textContent = ""; return; }
+      const m = S.doms.find(d => d.dom.includes(S.q)), kb = shown().filter(b => hitBox(b.id)).length;
+      $("cmQn").textContent = m ? `${m.dom} is in: ${nameOf(m.box)}` : kb ? `${kb} cluster${kb > 1 ? "s" : ""} match` : "No domain or keyword matches"; });
     const openBox = id => { S.open = S.open === id ? null : id; S.filter = "all"; draw(); };
-    const onBox = e => { const b = e.target.closest("[data-box]"); if (!b || e.target.closest("li[data-dom]:not(.more)")) return false; openBox(b.dataset.box); return true; };
-    $("cmCanvas").addEventListener("click", e => { const li = e.target.closest("li[data-dom]"); if (li) { S.open = li.closest("[data-box]").dataset.box; S.filter = "all"; draw();
-        setTimeout(() => $("cmDrawer").querySelector(`[data-mv="${CSS.escape(li.dataset.dom)}"]`)?.closest(".dr-r")?.scrollIntoView({block: "center"}), 0); return; } onBox(e); });
-    $("cmCanvas").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-box]")) { e.preventDefault(); openBox(e.target.dataset.box); } });
-    $("cmNext").addEventListener("click", e => { const b = e.target.closest("[data-box]"); if (b) openBox(b.dataset.box); });
+    $("cmCanvas").addEventListener("click", e => { const b = e.target.closest("[data-box]"); if (b) openBox(b.dataset.box); });
+    $("cmCanvas").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("div[data-box]")) { e.preventDefault(); openBox(e.target.dataset.box); } });
     $("cmDrawer").addEventListener("click", e => { if (e.target.closest("[data-close]")) { S.open = null; draw(); return; }
       const t = e.target.closest("[data-f]"); if (t) { S.filter = t.dataset.f; drawDrawer(); } });
     $("cmDrawer").addEventListener("change", e => { const s = e.target.closest("[data-mv]"); if (s) move(s.dataset.mv, s.value || null); });
-    // drag a domain from one box onto another
-    $("cmCanvas").addEventListener("dragstart", e => { const li = e.target.closest("li[data-dom]"); if (!li || li.classList.contains("more")) return;
-      e.dataTransfer.setData("text/plain", li.dataset.dom); e.dataTransfer.effectAllowed = "move"; document.body.classList.add("cm-dragging"); });
-    $("cmCanvas").addEventListener("dragend", () => { document.body.classList.remove("cm-dragging"); document.querySelectorAll(".cm-box.drop").forEach(x => x.classList.remove("drop")); });
-    $("cmCanvas").addEventListener("dragover", e => { const b = e.target.closest(".cm-box"); if (!b) return; e.preventDefault();
-      document.querySelectorAll(".cm-box.drop").forEach(x => x !== b && x.classList.remove("drop")); b.classList.add("drop"); });
-    $("cmCanvas").addEventListener("drop", e => { const b = e.target.closest(".cm-box"), dom = e.dataTransfer.getData("text/plain"); if (!b || !dom) return; e.preventDefault(); move(dom, b.dataset.box); });
     document.addEventListener("keydown", e => { if (e.key === "Escape" && S.open) { S.open = null; draw(); } });
   }
   async function move(dom, to) {
@@ -239,7 +207,7 @@ window.CatMap = (() => {
   return {
     show(key, plan, tracker, site) {
       if (!bound) { bind(); bound = true; }
-      load(key, plan, tracker, site); draw(); requestAnimationFrame(fit);
+      load(key, plan, tracker, site); draw();
     },
   };
 })();

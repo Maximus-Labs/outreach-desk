@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Roboto:wght@400;500&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="auth.js"></script>
-<script src="shell.js?v=4.4"></script>
+<script src="shell.js?v=4.5"></script>
 <style>
 /* Shell matches the desk (dark sidebar); the sheet itself mirrors Google Sheets. */
 :root{--ground:#080808;--rail:#111;--line-soft:#1f1f1f;--raised:#141414;--text:#fff;--text2:#ababab;--text3:#757575;--sky:#449afb;
@@ -38,7 +38,7 @@ a{color:var(--sky);text-decoration:none}
 .chip[aria-pressed="true"]{background:#d3e3fd;border-color:#d3e3fd;color:#041e49}
 .count{font-size:12.5px;color:#5f6368;margin-left:auto}
 .chip.view{font-weight:500}
-.sheet.articles .chip[data-f]{display:none}
+.sheet.articles #stchips,.sheet.prompts #stchips{display:none}
 .grid-wrap{overflow:auto;min-height:0;position:relative}
 table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fixed}
 .g th,.g td{border-right:1px solid var(--g-line);border-bottom:1px solid var(--g-line);height:21px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0}
@@ -61,6 +61,17 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
 .cellbox{padding:8px 16px;border-top:1px solid var(--g-line);font-size:12.5px;color:#444746;min-height:36px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:90px;overflow:auto;background:#fff}
 .cellbox b{color:#1f1f1f;margin-right:6px}
 .msg{padding:40px;color:#5f6368}
+.g tr.st-live td{background:#e6f4ea}.g tr.st-acc td{background:#fef7e0}.g tr.st-rep td{background:#f3eefc}
+.g tr.st-live td.c0{box-shadow:inset 4px 0 0 #188038,2px 0 0 #c4c7c5}.g tr.st-acc td.c0{box-shadow:inset 4px 0 0 #f9ab00,2px 0 0 #c4c7c5}.g tr.st-rep td.c0{box-shadow:inset 4px 0 0 #8e6fd8,2px 0 0 #c4c7c5}
+.chip .n{opacity:.65;margin-left:4px}
+.pgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));padding:14px 16px}
+.pc{border:1px solid #dadce0;border-radius:10px;height:320px;display:flex;flex-direction:column;padding:12px;background:#fff}
+.pc .q{font-weight:500;font-size:14px}.pc .meta{font-size:12px;color:#5f6368;margin:4px 0 8px}
+.pc .urls{overflow:auto;flex:1;display:grid;gap:6px;align-content:start}
+.pu{display:grid;grid-template-columns:20px minmax(0,1fr);gap:2px 8px;font-size:12px;border:1px solid #eceff1;border-radius:8px;padding:6px 8px}
+.pu .n{color:#80868b;grid-row:span 2}.pu a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.pu .x{color:#5f6368}.pu.ours{border-color:#0b57d0;background:#f0f5ff}
+.tag{font-size:11px;padding:1px 6px;border-radius:9px;margin-left:4px}.t-live{background:#e6f4ea;color:#188038}.t-acc{background:#fef7e0;color:#b06000}.t-rep{background:#f3eefc;color:#6b4fbb}.t-out{background:#e8f0fe;color:#0b57d0}.t-no{background:#f1f3f4;color:#5f6368}
 @media (max-width:860px){.shell{grid-template-columns:1fr}.side{display:none}body{overflow:auto}.search{min-width:0;flex:1}.search input{width:100%}}
 </style></head><body>
 <div class="shell">
@@ -69,9 +80,8 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     <div class="bar">
       <label class="search"><span aria-hidden="true">⌕</span><input id="q" type="search" placeholder="Search this sheet" aria-label="Search this sheet"></label>
       <button class="chip view" id="artBtn" aria-pressed="false" title="Our articles changed for link exchanges">Articles</button>
-      <button class="chip" data-f="replied" aria-pressed="false">Replied</button>
-      <button class="chip" data-f="sent" aria-pressed="false">Email sent</button>
-      <button class="chip" data-f="notsent" aria-pressed="false">Not sent yet</button>
+      <button class="chip view" id="pvBtn" aria-pressed="false" title="Which URLs the AI answers cite for our priority prompts">Prompt visibility</button>
+      <span id="stchips"></span>
       <span class="count" id="count"></span>
     </div>
     <div class="grid-wrap" id="wrap"><div class="msg">Loading the tracker…</div></div>
@@ -90,7 +100,10 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
   const col = n => { let s = ""; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
   const WIDE = /url|people|notes|reason|offers|article|partner page|what we added/i, MID = /domain|parent|sequence|status|category|source|batch/i;
   const st = {client: new URLSearchParams(location.search).get("c") || "easywebinar", rows: null, at: "", sort: null, f: {}, q: "",
-    view: new URLSearchParams(location.search).get("v") === "articles" ? "articles" : "tracker"};
+    view: ({articles: "articles", prompts: "prompts"})[new URLSearchParams(location.search).get("v")] || "tracker", stage: "All"};
+  const STAGES = ["Outreached", "Replied", "Accepted", "Article live", "Not sent"];
+  const STCLS = {"Article live": "live", "Accepted": "acc", "Replied": "rep", "Outreached": "out", "Not sent": "no"};
+  const FIRST = ["Domain", "Client", "Stage", "Reply outcome", "Channel", "Follow-ups", "First emailed", "Last emailed", "DR", "URL citations", "Brand mentions"];
   const SLUG = {easywebinar: "easywebinar", versatile: "versatile-club", luca: "luca", oliv: "oliv-ai", maximuslabs: "maximuslabs", teamvoy: "teamvoy"};
   const LED = {client_only: "Client-led", client: "Co-led", us: "MaximusLabs-led"};
   const fmtD = d => { if (!d) return ""; const t = new Date(d + "T00:00:00"); return isNaN(t) ? d : t.toLocaleDateString([], {day: "numeric", month: "short", year: "numeric"}); };
@@ -116,10 +129,16 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
   const cache = {};
 
   async function load() {  // the client is picked in the left sidebar
-    const c = CLIENTS.find(x => x[0] === st.client) || CLIENTS[0];
+    const all = !CLIENTS.some(x => x[0] === st.client) && st.client !== "fundwell";
+    const c = CLIENTS.find(x => x[0] === st.client) || ["all", "All clients", ""];
     document.querySelector(".sheet").classList.toggle("articles", st.view === "articles");
+    document.querySelector(".sheet").classList.toggle("prompts", st.view === "prompts");
     $("artBtn").setAttribute("aria-pressed", st.view === "articles");
-    if (st.view === "articles") return loadArticles(c);
+    $("pvBtn").setAttribute("aria-pressed", st.view === "prompts");
+    if (st.client === "fundwell") { $("wrap").innerHTML = '<div class="msg">Fundwell has no outreach data yet.</div>'; $("count").textContent = ""; return; }
+    if (st.view === "prompts") return loadPrompts(c, all);
+    if (st.view === "articles") return all ? ($("wrap").innerHTML = '<div class="msg">Pick a client in the sidebar to see its articles.</div>') : loadArticles(c);
+    if (all) return loadAll();
     document.title = `${c[1]} · Outreach Tracker · Outreach Desk`;
     if (!cache[c[0]]) {
       $("wrap").innerHTML = '<div class="msg">Loading the tracker…</div>';
@@ -132,6 +151,49 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     st.copied = new Date(st.at).toLocaleString([], {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
     const up = $("updated"); if (up) up.textContent = "Copied " + st.copied;
     render();
+  }
+  async function loadAll() {   // Home: every client's tracker in one sheet, with a Client column
+    document.title = "All clients · Outreach Tracker · Outreach Desk";
+    if (!cache.all) {
+      $("wrap").innerHTML = '<div class="msg">Loading every tracker…</div>';
+      await window.whenAuthed;
+      const {data, error} = await SB.from("sheet_tabs").select("tab,rows,updated_at").in("tab", CLIENTS.map(c => "tracker:" + c[0]));
+      if (error || !data) { $("wrap").innerHTML = `<div class="msg">${esc(error ? error.message : "No trackers yet.")}</div>`; return; }
+      const cols = [...new Set(data.flatMap(d => d.rows[0] || []))], head = ["Client", ...cols], rows = [head];
+      for (const d of data) { const h = d.rows[0] || [], name = (CLIENTS.find(c => "tracker:" + c[0] === d.tab) || [])[1] || d.tab;
+        for (const r of d.rows.slice(1)) rows.push([name, ...cols.map(k => { const i = h.indexOf(k); return i < 0 ? "" : r[i]; })]); }
+      cache.all = {rows, updated_at: data.map(d => d.updated_at).sort().pop()};
+      cache.trk = Object.fromEntries(data.map(d => [d.tab.slice(8), d.rows]));
+    }
+    st.rows = cache.all.rows; st.at = cache.all.updated_at;
+    st.copied = new Date(st.at).toLocaleString([], {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
+    render();
+  }
+  async function loadPrompts(c, all) {   // Prompt visibility: one fixed card per priority prompt, its cited URLs scroll inside
+    document.title = `${c[1]} · Prompt visibility · Outreach Desk`;
+    $("wrap").innerHTML = '<div class="msg">Loading prompt visibility…</div>';
+    await window.whenAuthed;
+    const keys = all ? CLIENTS.map(x => x[0]) : [c[0]];
+    const [{data: pv}, {data: tk}] = await Promise.all([SB.from("sheet_tabs").select("tab,rows,updated_at").in("tab", keys.map(k => "prompts:" + k)),
+      cache.trk && keys.every(k => cache.trk[k]) ? {data: null} : SB.from("sheet_tabs").select("tab,rows").in("tab", keys.map(k => "tracker:" + k))]);
+    cache.trk = cache.trk || {}; for (const d of tk || []) cache.trk[d.tab.slice(8)] = d.rows;
+    const host = u => String(u || "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
+    const cards = [];
+    for (const d of pv || []) {
+      const k = d.tab.slice(8), rows = cache.trk[k] || [[]], h = rows[0], iS = h.indexOf("Stage"), iD = h.indexOf("DR");
+      const by = {}; for (const r of rows.slice(1)) by[host(r[0])] = {stage: r[iS] || "", dr: iD >= 0 ? r[iD] : ""};
+      const own = (CLIENTS.find(x => x[0] === k) || [])[1] || k;
+      for (const p of d.rows.prompts || []) cards.push({p, own, by, k});
+    }
+    if (!cards.length) { $("wrap").innerHTML = '<div class="msg">No priority prompts loaded for this client yet. They come from MaxVisibility.</div>'; $("count").textContent = ""; return; }
+    const pct = v => v == null || v === "" ? "–" : (v <= 1 ? Math.round(v * 100) : Math.round(v)) + "%";
+    $("wrap").innerHTML = `<div class="pgrid">${cards.map(({p, own, by}) => `<div class="pc"><div class="q">“${esc(p.prompt)}”</div>
+      <div class="meta">${all ? esc(own) + " · " : ""}visibility ${pct(p.visibility)} · ${(p.urls || []).length} URLs cited</div>
+      <div class="urls">${(p.urls || []).map((u, i) => { const d = host(u.domain || u.url), t = by[d] || {}, ours = u.ours;
+        const s = ours ? "Ours" : t.stage || "Not in tracker", cls = ours ? "live" : STCLS[t.stage] || "no";
+        return `<div class="pu${ours ? " ours" : ""}"><span class="n">${i + 1}</span><a href="${esc(u.url)}" target="_blank" rel="noopener" title="${esc(u.url)}">${esc(u.url.replace(/^https?:\/\/(www\.)?/, ""))}</a>
+          <span class="x">DR ${esc(t.dr || "–")} · cited ${esc(u.citations ?? "–")}×${u.brand_mentioned === true ? " · mentions us" : ""}<span class="tag t-${cls}">${esc(s)}</span></span></div>`; }).join("")}</div></div>`).join("")}</div>`;
+    $("count").textContent = `${cards.length} prompts · updated ${new Date((pv || [])[0].updated_at).toLocaleDateString([], {day: "numeric", month: "short"})}`;
   }
   async function loadArticles(c) {
     document.title = `${c[1]} · Articles · Outreach Desk`;
@@ -149,14 +211,21 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     render();
   }
   function render() {
-    const [head, ...body] = st.rows, ix = n => head.findIndex(h => h.toLowerCase().startsWith(n));
-    const iSent = ix("email sent"), iRep = ix("replied");
+    const [head0, ...body0] = st.rows;
+    // new columns first (Domain, Stage, …), then the sheet's own columns in their order
+    const order = st.view === "articles" ? head0.map((_, i) => i) : [...FIRST.map(k => head0.indexOf(k)).filter(i => i >= 0), ...head0.map((_, i) => i).filter(i => !FIRST.includes(head0[i]))];
+    const head = order.map(i => head0[i]), body = body0.map(r => order.map(i => r[i]));
+    const iStage = head.indexOf("Stage"), iFirst = head.indexOf("First emailed"), iAdd = head.indexOf("Date added");
     let list = body.map((r, i) => ({r, n: i + 2}));
     const q = st.q.toLowerCase();
     if (q) list = list.filter(x => x.r.join(" ").toLowerCase().includes(q));
-    if (st.f.replied && iRep >= 0) list = list.filter(x => /^y/i.test(x.r[iRep] || ""));
-    if (st.f.sent && iSent >= 0) list = list.filter(x => /^y/i.test(x.r[iSent] || ""));
-    if (st.f.notsent && iSent >= 0) list = list.filter(x => !/^y/i.test(x.r[iSent] || ""));
+    if (iStage >= 0 && st.view !== "articles") {
+      const cnt = {}; for (const x of list) cnt[x.r[iStage]] = (cnt[x.r[iStage]] || 0) + 1;
+      $("stchips").innerHTML = ["All", ...STAGES].map(s => `<button class="chip" data-st="${s}" aria-pressed="${st.stage === s}">${s}<span class="n">${s === "All" ? list.length : cnt[s] || 0}</span></button>`).join(" ");
+      $("stchips").querySelectorAll("[data-st]").forEach(b => b.onclick = () => { st.stage = b.dataset.st; render(); });
+      if (st.stage !== "All") list = list.filter(x => x.r[iStage] === st.stage);
+    } else $("stchips").innerHTML = "";
+    if (!st.sort && iFirst >= 0) list.sort((a, b) => String(b.r[iFirst] || b.r[iAdd] || "").localeCompare(String(a.r[iFirst] || a.r[iAdd] || "")));
     if (st.sort) { const [c, d] = st.sort; list.sort((a, b) => { const x = a.r[c] || "", y = b.r[c] || "", nx = parseFloat(x), ny = parseFloat(y);
       return (!isNaN(nx) && !isNaN(ny) ? nx - ny : x.localeCompare(y)) * d; }); }
     const w = head.map(h => WIDE.test(h) ? 260 : MID.test(h) ? 160 : 120);
@@ -166,7 +235,7 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     $("wrap").innerHTML = `<table class="g" style="width:${46 + w.reduce((a, b) => a + b, 0)}px"><colgroup><col style="width:46px">${w.map(x => `<col style="width:${x}px">`).join("")}</colgroup>
       <thead><tr><th class="rn"></th>${head.map((h, i) => `<th class="${i === 0 ? "c0" : ""}">${col(i)}</th>`).join("")}</tr>
       <tr class="hdr"><th class="rn">1</th>${head.map((h, i) => `<th class="${i === 0 ? "c0" : ""}" data-sort="${i}" title="Sort by ${esc(h)}">${esc(h)}${st.sort && st.sort[0] === i ? (st.sort[1] > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
-      <tbody>${list.map(x => `<tr><td class="rn">${x.n}</td>${head.map((_, ci) => cell(x.r[ci], ci)).join("")}</tr>`).join("")}</tbody></table>`;
+      <tbody>${list.map(x => `<tr class="${iStage >= 0 ? "st-" + (STCLS[x.r[iStage]] || "") : ""}"><td class="rn">${x.n}</td>${head.map((_, ci) => cell(x.r[ci], ci)).join("")}</tr>`).join("")}</tbody></table>`;
     $("count").textContent = st.view === "articles"
       ? `${new Set(body.map(r => r[0])).size} articles · ${body.length} partner links${st.copied ? " · updated " + st.copied : ""}`
       : `${list.length} of ${body.length} rows${st.copied ? " · copied " + st.copied : ""}`;
@@ -176,10 +245,10 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
       const rn = td.parentElement.firstElementChild.textContent; $("cell").innerHTML = `<b>${col(+td.dataset.c)}${rn} · ${esc(head[+td.dataset.c])}</b>${esc(td.title)}`; };
   }
   $("q").oninput = e => { st.q = e.target.value; render(); };
-  $("artBtn").onclick = () => { st.view = st.view === "articles" ? "tracker" : "articles"; st.sort = null;
-    history.replaceState(null, "", "?c=" + st.client + (st.view === "articles" ? "&v=articles" : "")); load(); };
-  document.querySelectorAll(".chip[data-f]").forEach(b => b.onclick = () => { st.f[b.dataset.f] = !st.f[b.dataset.f]; if (b.dataset.f === "sent" && st.f.sent) st.f.notsent = false; if (b.dataset.f === "notsent" && st.f.notsent) st.f.sent = false;
-    document.querySelectorAll(".chip[data-f]").forEach(x => x.setAttribute("aria-pressed", !!st.f[x.dataset.f])); render(); });
+  const setView = v => { st.view = st.view === v ? "tracker" : v; st.sort = null;
+    history.replaceState(null, "", "?c=" + st.client + (st.view !== "tracker" ? "&v=" + st.view : "")); load(); };
+  $("artBtn").onclick = () => setView("articles");
+  $("pvBtn").onclick = () => setView("prompts");
   Shell.mount("tracker", st.client, k => { st.client = k; load(); });
   load();
 })();

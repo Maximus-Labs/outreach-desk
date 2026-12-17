@@ -3,9 +3,10 @@
 (() => {
   const CLIENTS = [  // key (Reply / Tracker), slug (Monitoring), name
     ["versatile", "versatile-club", "Versatile Club"], ["easywebinar", "easywebinar", "EasyWebinar"], ["luca", "luca", "Luca"],
-    ["maximuslabs", "maximuslabs", "MaximusLabs"], ["oliv", "oliv-ai", "Oliv AI"], ["teamvoy", "teamvoy", "Teamvoy"]];
-  const PAGES = [["monitoring", "monitor.html", "Monitoring", "mon"], ["reply", "desk.html", "Reply", "mail"], ["tracker", "tracker.html", "Outreach Tracker", "list"],
-    ["planning", "planning.html", "Planning", "plan"], ["settings", "settings.html", "Settings", "gear"]];
+    ["maximuslabs", "maximuslabs", "MaximusLabs"], ["oliv", "oliv-ai", "Oliv"], ["teamvoy", "teamvoy", "Teamvoy"], ["fundwell", "fundwell", "Fundwell"]];
+  const NODATA = new Set(["fundwell"]);  // clients on the rail with no outreach data yet: a muted "no data yet" view
+  const PAGES = [["monitoring", "monitor.html", "Monitoring", "mon", "Monitor"], ["reply", "desk.html", "Reply", "mail", "Reply"], ["tracker", "tracker.html", "Outreach tracker", "list", "Tracker"],
+    ["planning", "planning.html", "Planning", "plan", "Planning"], ["settings", "settings.html", "Settings", "gear"]];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const LOGO = {oliv: "oliv.ai", easywebinar: "easywebinar.com", versatile: "versatile.club", luca: "ask-luca.com", maximuslabs: "maximuslabs.ai", teamvoy: "teamvoy.com"};
   const ICON = {
@@ -15,6 +16,7 @@
     plan: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
     gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>',
     spark: '<svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>',
+    home: '<svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>',
     out: '<svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>',
   };
   const css = `
@@ -23,11 +25,8 @@
   .sb .sb-count:empty{display:none}
   .sb .sb-count.late{background:#e5484d}
   .sb-set{margin-top:auto}
-  .sb-status{display:grid;gap:2px;padding:10px 12px;border-radius:10px;background:#0c1a13;box-shadow:inset 0 0 0 1px #1d4d35;font-family:Geist,system-ui,sans-serif}
-  .sb-status b{display:flex;align-items:center;gap:8px;font-weight:600;font-size:12.5px;color:#fff}
-  .sb-status b i{width:8px;height:8px;border-radius:50%;background:#3dd68c;flex:none}
-  .sb-status span{font-size:11.5px;color:#9fd9b8}
-  .sb-status.warn{background:#1a1405;box-shadow:inset 0 0 0 1px #5a4410}.sb-status.warn b i{background:#f5a524}.sb-status.warn span{color:#f5d58a}
+  .sb-chk{display:flex;align-items:center;gap:7px;font:11.5px "Geist Mono",ui-monospace,monospace;color:#757575;white-space:nowrap}
+  .sb-chk i{width:7px;height:7px;border-radius:50%;background:#3dd68c;flex:none}.sb-chk.warn i{background:#f5a524}.sb-chk.warn{color:#c9a45a}
   .sb-upd{font:11.5px "Geist Mono",ui-monospace,monospace;color:#757575}.sb-upd:empty{display:none}
   .sb-out{all:unset;box-sizing:border-box;cursor:pointer;text-align:center;padding:8px 12px;border-radius:8px;font:500 13px Geist,system-ui,sans-serif;color:#fff;background:#1a1a1a;box-shadow:inset 0 0 0 1px #2a2a2a}
   .sb-out:hover{background:#2a1212;box-shadow:inset 0 0 0 1px #6b2a2a;color:#ffd0d0}.sb-out:focus-visible{outline:2px solid #449afb;outline-offset:2px}
@@ -35,7 +34,26 @@
   .sb-worker i{width:8px;height:8px;border-radius:50%;background:#757575;flex:none}.sb-worker.on i{background:#3dd68c}.sb-worker.off i{background:#f5a524}
   /* client-only side (client.html) */
   .sb-brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;letter-spacing:-.01em}
-  .sb-brand i{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,#449afb,#0070e0);flex:none}
+  .sb-brand i{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,#449afb,#0070e0);flex:none;overflow:hidden;display:grid;place-items:center}
+  .sb-brand i img{width:22px;height:22px;display:block}
+  .sb-nm{position:relative;white-space:nowrap}
+  .sb-env{position:absolute;top:-8px;left:-14px;width:12px;height:9px;color:#449afb;opacity:0;pointer-events:none}
+  .sb-env svg{display:block;width:12px;height:9px;fill:#0f0f0f;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round}
+  @media (prefers-reduced-motion:no-preference){.sb-env{animation:sbEnv 8s ease-in-out 2s infinite}}
+  @keyframes sbEnv{0%{left:-14px;opacity:0;transform:translateY(3px)}3%{opacity:.9}17%{transform:translateY(-2px)}24%{left:100%;opacity:.9;transform:translateY(1px)}28%,100%{left:calc(100% + 8px);opacity:0}}
+  .sb-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+  .sb a.sb-tab{position:relative;display:grid;justify-items:center;gap:4px;padding:8px 0 6px;border-radius:8px;color:#ababab;text-decoration:none;font-size:10px;font-weight:500;line-height:1.1;box-shadow:inset 0 0 0 1px #1f1f1f;min-width:0}
+  .sb a.sb-tab span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sb a.sb-tab svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .sb a.sb-tab:hover{background:#141414;color:#fff}
+  .sb a.sb-tab[aria-current="page"]{background:#141414;color:#fff;box-shadow:inset 0 0 0 1px #2a2a2a}.sb a.sb-tab[aria-current="page"] svg{color:#449afb}
+  .sb a.sb-tab .sb-count{position:absolute;top:3px;right:3px;min-width:15px;padding:0 4px;font-size:9.5px;line-height:14px}
+  .sb a.sb-home{justify-content:flex-start}.sb a.sb-home svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  .sb a.sb-btn.nd{color:#5c5c5c}.sb a.sb-btn.nd small{font:10.5px "Geist Mono",ui-monospace,monospace;color:#5c5c5c}.sb a.sb-btn.nd:hover{color:#ababab}
+  .sb-nodata{grid-column:2/-1;display:grid;place-items:center;min-height:60vh;padding:32px 16px;font-family:Geist,system-ui,sans-serif}
+  .sb-nodata[hidden]{display:none}
+  .sb-nodata div{max-width:380px;text-align:center;display:grid;gap:8px;padding:28px 24px;border:1px dashed #2a2a2a;border-radius:14px;background:#0f0f0f;color:#757575;font-size:14px;line-height:1.5}
+  .sb-nodata b{color:#ababab;font-size:16px;font-weight:600}
   .sb{position:sticky;top:0;align-self:start;height:100vh;display:flex;flex-direction:column;gap:22px;padding:28px 14px 20px 18px;background:#111;border-right:1px solid #1f1f1f;
     font-family:Geist,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#fff;min-width:0;overflow:auto;box-sizing:border-box}
   .sb *{box-sizing:border-box}
@@ -46,7 +64,8 @@
   .sb-foot{display:grid;gap:8px;font:12px "Geist Mono",ui-monospace,monospace;color:#757575}
   .sb-foot a{color:#757575;text-decoration:none}.sb-foot a:hover{color:#fff}
   @media (max-width:860px){.sb{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 16px;border-right:0;border-bottom:1px solid #1f1f1f}
-    .sb-list{display:flex;overflow-x:auto;gap:4px;flex:1 1 100%}.sb a.sb-btn{white-space:nowrap}.sb-group{display:none}.sb-set{margin-top:0}.sb-foot{margin-top:0;display:flex;gap:12px;flex-wrap:wrap}}
+    .sb-list{display:flex;overflow-x:auto;gap:4px;flex:1 1 100%}.sb a.sb-btn{white-space:nowrap}.sb-group{display:none}.sb-set{margin-top:0}.sb-foot{margin-top:0;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+    .sb-tabs{flex:1 1 100%}.sb-nodata{grid-column:auto;min-height:40vh}}
   /* chat */
   .cb-btn{position:fixed;right:18px;bottom:18px;z-index:60;display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;border:0;cursor:pointer;
     background:#0070e0;color:#fff;font:500 14px Geist,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45)}
@@ -88,24 +107,43 @@
     nav.className = "sb";
     const u = document.getElementById("updated"); if (u && u.textContent) upd = u.textContent;  // pages write their "Updated …" stamp here
     const file = ({tracker: "tracker.html", planning: "planning.html"})[page] || "desk.html";  // Settings: a client opens its Reply desk
-    const href = (k, slug) => page === "monitoring" ? (k ? `monitor.html?c=${slug}` : "monitor.html") : (k ? `${file}?c=${k}` : file);
+    const href = (k, slug) => page === "monitoring" ? (k ? `monitor.html?c=${slug}` : "monitor.html") : (k ? `${file}?c=${k}` : page === "tracker" ? `${file}?c=all` : file);  // Tracker: "all" = every client
     const total = CLIENTS.reduce((a, c) => a + countOf(c[0]), 0);
-    const sel = keyOf(client), on = window.__claudeOnline;
+    const sel = client === "all" ? "" : keyOf(client), on = window.__claudeOnline;
     const btn = (h, label, ct, cur, extra = "") => `<a class="sb-btn" href="${h}" ${cur ? 'aria-current="page"' : ""} ${extra}><span>${label}</span>${ct === null ? "" : `<b class="sb-count">${ct || ""}</b>`}</a>`;
-    const html = `<div class="sb-brand"><i aria-hidden="true"></i>Outreach Desk</div><div class="sb-list">` +
-      PAGES.filter(p => p[0] !== "settings").map(([p, h, l]) => btn(h, esc(l), p === "reply" ? total : null, p === page && !sel)).join("") +
+    const env = '<span class="sb-env" aria-hidden="true"><svg viewBox="0 0 12 9"><rect x=".7" y=".7" width="10.6" height="7.6" rx="1.2"/><path d="M1 1.2l5 3.6 5-3.6"/></svg></span>';
+    const html = `<div class="sb-brand"><i aria-hidden="true"><img src="https://www.google.com/s2/favicons?domain=maximuslabs.ai&sz=64" alt="" onerror="this.remove()"></i><span class="sb-nm">Outreach Desk${env}</span></div>` +
+      `<div class="sb-tabs" role="navigation" aria-label="Pages">` + PAGES.filter(p => p[0] !== "settings").map(([p, h, l, ic, short]) =>
+        `<a class="sb-tab" href="${h}" title="${esc(l)}" aria-label="${esc(l)}${p === "reply" && total ? ` · ${total} need our reply` : ""}" ${p === page ? 'aria-current="page"' : ""}>${ICON[ic]}<span>${esc(short)}</span>${p === "reply" ? `<b class="sb-count">${total || ""}</b>` : ""}</a>`).join("") + `</div>` +
+      `<div class="sb-list"><a class="sb-btn sb-home" href="${href("", "")}" ${sel ? "" : 'aria-current="page"'}><span style="display:flex;align-items:center;gap:9px">${ICON.home}Home</span></a>` +
       `<span class="sb-group">Clients</span>` +
-      CLIENTS.map(([k, slug, n]) => `<a class="sb-btn" data-k="${k}" href="${href(k, slug)}" ${sel === k ? 'aria-current="page"' : ""} title="${esc(n)} · ${countOf(k)} need our reply"><span>${esc(n)}</span><b class="sb-count${lateOf(k) ? " late" : ""}">${countOf(k) || ""}</b></a>`).join("") +
+      CLIENTS.map(([k, slug, n]) => NODATA.has(k)
+        ? `<a class="sb-btn nd" data-k="${k}" href="${href(k, slug)}" ${sel === k ? 'aria-current="page"' : ""} title="${esc(n)} · no data yet"><span>${esc(n)}</span><small>no data</small></a>`
+        : `<a class="sb-btn" data-k="${k}" href="${href(k, slug)}" ${sel === k ? 'aria-current="page"' : ""} title="${esc(n)} · ${countOf(k)} need our reply"><span>${esc(n)}</span><b class="sb-count${lateOf(k) ? " late" : ""}">${countOf(k) || ""}</b></a>`).join("") +
       `</div>` + btn("settings.html", "⚙ Settings", null, page === "settings", 'class="sb-btn sb-set"').replace('class="sb-btn" ', "") +
       `<div class="sb-foot">` +
-      (() => { const m = curMc(); if (!m) return `<div class="sb-status warn"><b>Mail check</b><span>No data yet</span></div>`; const age = Date.now() - Date.parse(m.at), bad = age > 90 * 6e4 || m.ok === false;
+      (() => { const m = curMc(); if (!m) return `<div class="sb-chk warn" title="No mail check data yet"><i></i>Email check · hourly</div>`; const age = Date.now() - Date.parse(m.at), bad = age > 90 * 6e4 || m.ok === false;
         const t = new Date(m.at).toLocaleString([], age > 864e5 ? {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"} : {hour: "2-digit", minute: "2-digit"});
-        return `<div class="sb-status${bad ? " warn" : ""}" title="Counts come from the cloud mail check (every 30 min)"><b><i></i>Mail checked ${t}</b><span>${m.ok === false ? "Last check had errors" : bad ? "Late: next check due" : "Every 30 min · up to date"}</span></div>`; })() +
+        return `<div class="sb-chk${bad ? " warn" : ""}" title="Last email check ${t}${m.ok === false ? " · had errors" : bad ? " · late, next check due" : " · up to date"}"><i></i>Email check · hourly</div>`; })() +
       `<span class="sb-upd" id="updated">${esc(upd)}</span><button type="button" class="sb-out" id="sbOut">Sign out</button></div>`;
+    noData(sel);
     if (html === lastHtml) return; lastHtml = html; nav.innerHTML = html;  // no redraw when nothing changed (keeps focus)
     nav.querySelector("#sbOut").onclick = e => { e.preventDefault(); window.signOut && window.signOut(); };
+    const lst = nav.querySelector(".sb-list"), cur = lst && lst.querySelector("a[aria-current]");  // phone: the client row scrolls sideways; bring the current one into view
+    if (cur && lst.scrollWidth > lst.clientWidth && cur.offsetLeft + cur.offsetWidth > lst.clientWidth) lst.scrollLeft = cur.offsetLeft - 16;
     if (onClient) nav.querySelectorAll("a[data-k]").forEach(a => a.onclick = e => { e.preventDefault(); const k = a.dataset.k;
       setClient(k); history.replaceState(null, "", "?c=" + k); onClient(k); });
+  }
+  // A client with no data yet (Fundwell): hide the page's own panels and show one muted "no data yet" box in their place.
+  function noData(k) {
+    const nav = document.getElementById("sb"), host = nav && nav.parentElement; if (!host) return;
+    let ph = document.getElementById("sbNoData"); const on = NODATA.has(k);
+    for (const n of host.children) { if (n === nav || n === ph || n.tagName === "SCRIPT") continue;
+      if (on && !("sbHid" in n.dataset)) { n.dataset.sbHid = n.style.display; n.style.display = "none"; }
+      else if (!on && "sbHid" in n.dataset) { n.style.display = n.dataset.sbHid; delete n.dataset.sbHid; } }
+    if (on && !ph) { ph = document.createElement("section"); ph.id = "sbNoData"; ph.className = "sb-nodata"; host.append(ph); }
+    if (ph) { ph.hidden = !on; if (on) { const n = (CLIENTS.find(c => c[0] === k) || [0, 0, k])[2];
+      ph.innerHTML = `<div><b>${esc(n)}</b><span>No data yet. Outreach for ${esc(n)} hasn't started on the desk, so there is nothing to show on this page.</span></div>`; } }
   }
   function renderClientSide(me) {
     const nav = document.getElementById("sb"); if (!nav) return;
@@ -226,7 +264,7 @@
       render(); refreshStatus();   // the floating Ask Claude chat is switched off (no desk worker answers it now)
       setInterval(() => { if (!document.hidden) refreshStatus(); }, 15000);  // paused while the tab is hidden
     },
-    setClient, refresh: refreshStatus, mailCounts, keyOf, isFresh: fresh,
+    setClient, refresh: refreshStatus, mailCounts, keyOf, isFresh: fresh, noData: k => NODATA.has(keyOf(k)),
     local(o) { Object.assign(local, o || {}); render(); },  // the Reply desk passes its newer mail_counts, unseen Skip clicks and late set
   };
 })();
