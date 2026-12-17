@@ -25,9 +25,8 @@
   .sb .sb-count:empty{display:none}
   .sb .sb-count.late{background:#e5484d}
   .sb-set{margin-top:auto}
-  .sb-chk{display:flex;align-items:center;gap:7px;font:11.5px "Geist Mono",ui-monospace,monospace;color:#757575;white-space:nowrap}
-  .sb-chk i{width:7px;height:7px;border-radius:50%;background:#3dd68c;flex:none}.sb-chk.warn i{background:#f5a524}.sb-chk.warn{color:#c9a45a}
-  .sb-upd{font:11.5px "Geist Mono",ui-monospace,monospace;color:#757575}.sb-upd:empty{display:none}
+  .sb-chk{font:12.5px/1.45 Geist,system-ui,sans-serif;color:#757575}.sb-chk.warn{color:#b8955a}
+  .sb-upd{display:none}
   .sb-out{all:unset;box-sizing:border-box;cursor:pointer;text-align:center;padding:8px 12px;border-radius:8px;font:500 13px Geist,system-ui,sans-serif;color:#fff;background:#1a1a1a;box-shadow:inset 0 0 0 1px #2a2a2a}
   .sb-out:hover{background:#2a1212;box-shadow:inset 0 0 0 1px #6b2a2a;color:#ffd0d0}.sb-out:focus-visible{outline:2px solid #449afb;outline-offset:2px}
   .sb-worker{display:flex;align-items:center;gap:8px;font-family:Geist,system-ui,sans-serif;color:#ababab}
@@ -36,11 +35,22 @@
   .sb-brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;letter-spacing:-.01em}
   .sb-brand i{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,#449afb,#0070e0);flex:none;overflow:hidden;display:grid;place-items:center}
   .sb-brand i img{width:22px;height:22px;display:block}
-  .sb-nm{position:relative;white-space:nowrap}
-  .sb-env{position:absolute;top:-8px;left:-14px;width:12px;height:9px;color:#449afb;opacity:0;pointer-events:none}
-  .sb-env svg{display:block;width:12px;height:9px;fill:#0f0f0f;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round}
-  @media (prefers-reduced-motion:no-preference){.sb-env{animation:sbEnv 8s ease-in-out 2s infinite}}
-  @keyframes sbEnv{0%{left:-14px;opacity:0;transform:translateY(3px)}3%{opacity:.9}17%{transform:translateY(-2px)}24%{left:100%;opacity:.9;transform:translateY(1px)}28%,100%{left:calc(100% + 8px);opacity:0}}
+  .sb-nm{white-space:nowrap}
+  .sb-brand{position:relative}.sb-anim{position:absolute;left:32px;top:-18px;display:block;width:54px;height:16px;overflow:visible;pointer-events:none}
+  .sb-anim .p{fill:none;stroke:#5c5c5c;stroke-width:1.4;stroke-linecap:round}
+  .sb-anim .s1,.sb-anim .s2,.sb-anim .s3{opacity:0}
+  .sb-anim .s1 rect,.sb-anim .s1 path{fill:#0f0f0f;stroke:#449afb;stroke-width:1.1;stroke-linejoin:round}
+  .sb-anim .s2 path{fill:none;stroke:#3dd68c;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .sb-anim .s3 path{fill:none;stroke:#449afb;stroke-width:1.4;stroke-linecap:round}
+  .sb-anim .s3 line{stroke:#449afb;stroke-width:1;stroke-dasharray:2 2;opacity:.6}
+  @media (prefers-reduced-motion:no-preference){
+    .sb-anim .s1{animation:sbP 9s ease-in-out infinite}.sb-anim .s2{animation:sbA 9s ease-out infinite}.sb-anim .s3{animation:sbL 9s ease-out infinite}
+    .sb-anim .p{animation:sbW 9s ease-out infinite}}
+  @media (prefers-reduced-motion:reduce){.sb-anim .s3{opacity:1}}
+  @keyframes sbP{0%{opacity:0;transform:translateX(0)}4%{opacity:1}26%{opacity:1;transform:translateX(26px)}31%,100%{opacity:0;transform:translateX(26px)}}
+  @keyframes sbA{0%,33%{opacity:0;transform:scale(.6)}38%,60%{opacity:1;transform:scale(1)}65%,100%{opacity:0}}
+  @keyframes sbL{0%,67%{opacity:0}72%,93%{opacity:1}98%,100%{opacity:0}}
+  @keyframes sbW{0%,67%{stroke:#5c5c5c}72%,93%{stroke:#449afb}98%,100%{stroke:#5c5c5c}}
   .sb-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
   .sb a.sb-tab{position:relative;display:grid;justify-items:center;gap:4px;padding:8px 0 6px;border-radius:8px;color:#ababab;text-decoration:none;font-size:10px;font-weight:500;line-height:1.1;box-shadow:inset 0 0 0 1px #1f1f1f;min-width:0}
   .sb a.sb-tab span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -111,20 +121,23 @@
     const total = CLIENTS.reduce((a, c) => a + countOf(c[0]), 0);
     const sel = client === "all" ? "" : keyOf(client), on = window.__claudeOnline;
     const btn = (h, label, ct, cur, extra = "") => `<a class="sb-btn" href="${h}" ${cur ? 'aria-current="page"' : ""} ${extra}><span>${label}</span>${ct === null ? "" : `<b class="sb-count">${ct || ""}</b>`}</a>`;
-    const env = '<span class="sb-env" aria-hidden="true"><svg viewBox="0 0 12 9"><rect x=".7" y=".7" width="10.6" height="7.6" rx="1.2"/><path d="M1 1.2l5 3.6 5-3.6"/></svg></span>';
-    const html = `<div class="sb-brand"><i aria-hidden="true"><img src="https://www.google.com/s2/favicons?domain=maximuslabs.ai&sz=64" alt="" onerror="this.remove()"></i><span class="sb-nm">Outreach Desk${env}</span></div>` +
+    const env = '<svg class="sb-anim" viewBox="0 0 54 16" role="img" aria-label="Pitch, accepted, link exchanged"><title>Pitch → Accepted → Link exchanged</title>' +
+      '<g class="p"><circle cx="5" cy="5" r="2.3"/><path d="M1 14.5c.6-3.4 7.4-3.4 8 0"/><circle cx="49" cy="5" r="2.3"/><path d="M45 14.5c.6-3.4 7.4-3.4 8 0"/></g>' +
+      '<g class="s1"><rect x="11" y="5" width="8" height="6" rx="1"/><path d="M11.4 5.5l3.6 2.8 3.6-2.8"/></g>' +
+      '<g class="s2" style="transform-origin:27px 8px"><path d="M23 8.2l2.8 2.8 5.2-5.4"/></g>' +
+      '<g class="s3"><line x1="11" y1="8" x2="21" y2="8"/><line x1="33" y1="8" x2="43" y2="8"/><path d="M25.6 6.2h-1.8a1.8 1.8 0 0 0 0 3.6h1.8M28.4 6.2h1.8a1.8 1.8 0 0 1 0 3.6h-1.8M25.4 8h3.2"/></g></svg>';
+    const html = `<div class="sb-brand"><i aria-hidden="true"><img src="https://www.google.com/s2/favicons?domain=maximuslabs.ai&sz=64" alt="" onerror="this.remove()"></i><span class="sb-nm">Outreach Desk</span>${env}</div>` +
       `<div class="sb-tabs" role="navigation" aria-label="Pages">` + PAGES.filter(p => p[0] !== "settings").map(([p, h, l, ic, short]) =>
         `<a class="sb-tab" href="${h}" title="${esc(l)}" aria-label="${esc(l)}${p === "reply" && total ? ` · ${total} need our reply` : ""}" ${p === page ? 'aria-current="page"' : ""}>${ICON[ic]}<span>${esc(short)}</span>${p === "reply" ? `<b class="sb-count">${total || ""}</b>` : ""}</a>`).join("") + `</div>` +
       `<div class="sb-list"><a class="sb-btn sb-home" href="${href("", "")}" ${sel ? "" : 'aria-current="page"'}><span style="display:flex;align-items:center;gap:9px">${ICON.home}Home</span></a>` +
-      `<span class="sb-group">Clients</span>` +
       CLIENTS.map(([k, slug, n]) => NODATA.has(k)
         ? `<a class="sb-btn nd" data-k="${k}" href="${href(k, slug)}" ${sel === k ? 'aria-current="page"' : ""} title="${esc(n)} · no data yet"><span>${esc(n)}</span><small>no data</small></a>`
         : `<a class="sb-btn" data-k="${k}" href="${href(k, slug)}" ${sel === k ? 'aria-current="page"' : ""} title="${esc(n)} · ${countOf(k)} need our reply"><span>${esc(n)}</span><b class="sb-count${lateOf(k) ? " late" : ""}">${countOf(k) || ""}</b></a>`).join("") +
       `</div>` + btn("settings.html", "⚙ Settings", null, page === "settings", 'class="sb-btn sb-set"').replace('class="sb-btn" ', "") +
       `<div class="sb-foot">` +
-      (() => { const m = curMc(); if (!m) return `<div class="sb-chk warn" title="No mail check data yet"><i></i>Email check · hourly</div>`; const age = Date.now() - Date.parse(m.at), bad = age > 90 * 6e4 || m.ok === false;
+      (() => { const m = curMc(); if (!m) return `<div class="sb-chk warn">Emails checked every hour</div>`; const age = Date.now() - Date.parse(m.at), bad = age > 90 * 6e4 || m.ok === false;
         const t = new Date(m.at).toLocaleString([], age > 864e5 ? {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"} : {hour: "2-digit", minute: "2-digit"});
-        return `<div class="sb-chk${bad ? " warn" : ""}" title="Last email check ${t}${m.ok === false ? " · had errors" : bad ? " · late, next check due" : " · up to date"}"><i></i>Email check · hourly</div>`; })() +
+        return `<div class="sb-chk${bad ? " warn" : ""}">Emails checked every hour<br>Last check ${t}${m.ok === false ? " · had errors" : ""}</div>`; })() +
       `<span class="sb-upd" id="updated">${esc(upd)}</span><button type="button" class="sb-out" id="sbOut">Sign out</button></div>`;
     noData(sel);
     if (html === lastHtml) return; lastHtml = html; nav.innerHTML = html;  // no redraw when nothing changed (keeps focus)
