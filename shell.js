@@ -112,6 +112,20 @@
   const keyOf = slugOrKey => (CLIENTS.find(c => c[0] === slugOrKey || c[1] === slugOrKey) || [slugOrKey])[0];
   const logo = (k, n) => LOGO[k] ? `<span class="sr-lg"><img src="https://www.google.com/s2/favicons?domain=${LOGO[k]}&sz=64" alt="" onerror="this.replaceWith(document.createTextNode('${esc(n[0])}'))"></span>`
     : `<span class="sr-lg">${esc((n || k || "?")[0])}</span>`;
+  // 20 Dec 2026: the worker runs 3 times a day (Supabase pg_cron 9:30 / 13:30 / 17:30 IST). The sidebar warns only when
+  // the last scheduled update (plus 30 minutes for the run itself) has passed without a newer mail check.
+  const SCHED_IST = [[9, 30], [13, 30], [17, 30]];
+  const SCHED_TXT = "Updated 9:30 · 13:30 · 17:30 IST";
+  function missedUpdate(at, now = Date.now()) {
+    const IST = 5.5 * 36e5, d = new Date(now + IST);
+    const midnight = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - IST;   // today 00:00 IST
+    let due = 0;
+    for (const back of [1, 0]) for (const [h, m] of SCHED_IST) {
+      const t = midnight - back * 864e5 + (h * 60 + m) * 6e4;
+      if (t + 30 * 6e4 <= now) due = Math.max(due, t);
+    }
+    return Date.parse(at) < due;
+  }
   function render() {  // the old wide sidebar, always open (no hover)
     const nav = document.getElementById("sb"); if (!nav) return;
     nav.className = "sb";
@@ -135,9 +149,9 @@
         : `<a class="sb-btn" data-k="${k}" href="${href(k, slug)}" ${sel === k ? 'aria-current="page"' : ""} title="${esc(n)} · ${countOf(k)} need our reply"><span>${esc(n)}</span><b class="sb-count${lateOf(k) ? " late" : ""}">${countOf(k) || ""}</b></a>`).join("") +
       `</div>` + btn("settings.html", "⚙ Settings", null, page === "settings", 'class="sb-btn sb-set"').replace('class="sb-btn" ', "") +
       `<div class="sb-foot">` +
-      (() => { const m = curMc(); if (!m) return `<div class="sb-chk warn">Emails checked every hour</div>`; const age = Date.now() - Date.parse(m.at), bad = age > 90 * 6e4 || m.ok === false;
+      (() => { const m = curMc(); if (!m) return `<div class="sb-chk warn">${SCHED_TXT}</div>`; const age = Date.now() - Date.parse(m.at), bad = missedUpdate(m.at) || m.ok === false;
         const t = new Date(m.at).toLocaleString([], age > 864e5 ? {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"} : {hour: "2-digit", minute: "2-digit"});
-        return `<div class="sb-chk${bad ? " warn" : ""}">Emails checked every hour<br>Last check ${t}${m.ok === false ? " · had errors" : ""}</div>`; })() +
+        return `<div class="sb-chk${bad ? " warn" : ""}">${SCHED_TXT}<br>Last update ${t}${m.ok === false ? " · had errors" : ""}</div>`; })() +
       `<span class="sb-upd" id="updated">${esc(upd)}</span><button type="button" class="sb-out" id="sbOut">Sign out</button></div>`;
     noData(sel);
     if (html === lastHtml) return; lastHtml = html; nav.innerHTML = html;  // no redraw when nothing changed (keeps focus)
