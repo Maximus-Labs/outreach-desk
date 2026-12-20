@@ -42,9 +42,23 @@
   }
   const siteClient = () => ((st.site && st.site.clients) || []).find(c => c.slug === CLIENTS[key][1]) || null;
 
-  // ---------- refill log: one row per day, one column per source (domains added), newest first ----------
+  // ---------- refill log: read from the Apollo sequences (the worker's fills_apollo): one row per day, newest first ----------
+  // a refill = contacts added to the client's sequences in one go (90-minute batches), dated by the first one (IST)
+  function drawRefillApollo(c) {
+    const f = c.fills_apollo.filter(x => x.date).sort((a, b) => b.date.localeCompare(a.date)), cos = f.reduce((a, x) => a + (x.companies || 0), 0), ppl = f.reduce((a, x) => a + (x.people || 0), 0);
+    const names = x => (x.names || []).filter(Boolean);
+    const body = f.map(x => `<tr><td>${esc(fmtD(x.date))}</td><td class="r"><b>+${x.companies || 0}</b></td><td class="r">${x.people || 0}</td>
+      <td>${names(x).length ? `<details><summary>${esc(names(x).slice(0, 3).join(", "))}${names(x).length > 3 ? ` +${names(x).length - 3}` : ""}</summary><p class="small">${esc(names(x).join(", "))}</p></details>` : `<span class="muted">–</span>`}</td></tr>`).join("");
+    $("refill").innerHTML = f.length ? `<table class="t"><thead><tr><th>Date</th><th class="r">Companies added</th><th class="r">People</th><th>Companies</th></tr></thead>
+      <tbody>${body}</tbody><tfoot><tr><td>Total</td><td class="r">${cos}</td><td class="r">${ppl}</td><td></td></tr></tfoot></table>`
+      : `<p class="empty" style="padding:14px">Nobody added to ${esc(CLIENTS[key][0])}'s sequences yet.</p>`;
+    $("rfMeta").textContent = "Added to the Apollo sequences, per day" + (c.apollo_at ? ` · read from Apollo ${fmtT(c.apollo_at)}` : "");
+  }
+  // ---------- older form (before the worker read Apollo): one column per source (domains added) ----------
   function drawRefill() {
-    const c = siteClient(), fills = ((c && c.fills) || []).filter(f => typeof f.domains === "number" && f.date);
+    const c = siteClient();
+    if (c && Array.isArray(c.fills_apollo)) return drawRefillApollo(c);
+    const fills = ((c && c.fills) || []).filter(f => typeof f.domains === "number" && f.date);
     if (!fills.length) { $("refill").innerHTML = `<p class="empty" style="padding:14px">No domains added for ${esc(CLIENTS[key][0])} yet.</p>`; $("rfMeta").textContent = ""; return; }
     const tot = {}; fills.forEach(f => tot[f.source] = (tot[f.source] || 0) + f.domains);
     const srcs = Object.keys(tot).sort((a, b) => tot[b] - tot[a]);
@@ -80,7 +94,6 @@
       row("Ahrefs", "Backlink and keyword exports", sum(/ahrefs/i, comp)),
       row("Ahrefs competitive analysis", "Competitor backlinks", sum(comp)),
       row("Directory submissions", "G2, Capterra, niche directories", sum(/director|review site|g2|capterra/i)),
-      row("Retry", "Leftovers tried again", sum(/retry/i)),
       row("PR network", "Outlets and journalists", sum(/\bpr\b|press|journalist/i)),
       `<tr><td><b>Apollo ${apo ? pill("on", "Connected") : pill("part", "No accounts")}</b><small>${sent} emailed · ${rep} replied</small></td><td class="r">${apo || `<span class="muted">0</span>`}</td><td class="r"><span class="muted">–</span></td></tr>`,
     ];

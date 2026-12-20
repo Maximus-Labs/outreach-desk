@@ -1,13 +1,11 @@
 // Cluster map (Planning page): the client's Category Map (imported from its Content Plan workbook by
 // tools/catmap_import.py into Supabase planning.data.catmap) drawn as a tree: the main line from the root down to the ★,
-// the side clusters below it, then the "not a cluster" bins. Box colour = coverage. Every domain in the client's Outreach Tracker (Supabase tracker:<key>) and every exchange partner (site:<slug>) is
+// the side clusters below it, then "Not placed yet". Box colour = coverage. Every domain in the client's Outreach Tracker (Supabase tracker:<key>) and every exchange partner (site:<slug>) is
 // dropped into the box whose keywords appear in its article URL; a person can move a domain to another box
 // (saved in planning.data.catmap_assign). Each box shows how many domains we reached; click it for the list.
 window.CatMap = (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-  const SIDE = [["Directory / review site", "Directories & review sites"], ["Paid placement", "Paid placements"],
-    ["Agency / consultant", "Agencies & consultants"], ["Media / publisher", "Media & publishers"]];
   const SKIP = /below threshold|no verified people|page blocked|already in another|listing, not outreach|budget only|bounced/i;
   const GEN = new Set("best top tool software platform app for the and of a to in on with vs your how what guide category free".split(" "));
   const sing = w => w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w;
@@ -18,7 +16,7 @@ window.CatMap = (() => {
     replied: [3, "Replied", "They replied"], pitched: [2, "Pitched", "Emailed, no reply yet"],
     untapped: [1, "Not pitched", "Found, not emailed yet"], skipped: [0, "Skipped", "Checked and left out (no people, below threshold, blocked…)"]};
   const reached = s => ST[s][0] >= 2;
-  const S = {key: "", cm: null, shape: null, assign: {}, doms: [], scale: 1, kw: false, open: null, filter: "all", q: ""};
+  const S = {key: "", cm: null, shape: null, assign: {}, doms: [], scale: 1, open: null, filter: "all", q: ""};
 
   // ---------- placement: the same rule as tools/catmap_import.py's notes ----------
   function matcher(cm) {
@@ -39,7 +37,6 @@ window.CatMap = (() => {
     const star = cm.boxes.find(b => b.kind === "star"), comp = new Set(cm.competitors.map(c => c.domain).filter(Boolean));
     return (dom, url, cat) => {
       if (star && comp.has(dom)) return {id: star.id, how: "A competitor named in the Content Plan"};
-      const side = SIDE.find(s => s[0] === cat); if (side) return {id: "side:" + side[0], how: "Tracker category: " + cat};
       const path = String(url || "").toLowerCase().replace(/^https?:\/\/[^/]+/, "").replace(/e-commerce/g, "ecommerce").replace(/d2c/g, "dtc");
       const ut = new Set(toks(path)), us = path.replace(/[^a-z0-9]/g, "");
       let best = null;
@@ -79,11 +76,12 @@ window.CatMap = (() => {
   // (line boxes in a lower band, and any box drawn inside a group) are folded into their nearest kept box: the ★.
   function shape(cm) {
     const bi = b => cm.bands.indexOf(b.band), star = cm.boxes.find(b => b.kind === "star");
-    const main = cm.boxes.filter(b => !b.parent && (b.kind === "line" || b.kind === "star") && (!star || bi(b) <= bi(star)))
+    const label = b => b.kind !== "star" && !b.kws.length;   // a heading in the workbook ("Doing it by hand"), not a cluster
+    const main = cm.boxes.filter(b => !b.parent && !label(b) && (b.kind === "line" || b.kind === "star") && (!star || bi(b) <= bi(star)))
       .sort((a, b) => bi(a) - bi(b) || a.slot - b.slot);
-    const side = cm.boxes.filter(b => !b.parent && b.kind === "adj");
+    const side = cm.boxes.filter(b => !b.parent && !label(b) && b.kind === "adj");
     const kept = new Set([...main, ...side].map(b => b.id)), fold = (star || main[main.length - 1] || {}).id, remap = {};
-    for (const b of cm.boxes) if (!kept.has(b.id)) remap[b.id] = b.parent && kept.has(b.parent) ? b.parent : fold;
+    for (const b of cm.boxes) if (!kept.has(b.id)) remap[b.id] = b.parent && kept.has(b.parent) ? b.parent : label(b) && b.kind === "adj" ? "unplaced" : fold;
     return {main, side, remap};
   }
   function load(key, plan, tracker, site) {
@@ -91,7 +89,7 @@ window.CatMap = (() => {
     if (!S.cm) { S.doms = []; S.shape = null; return; }
     const place = matcher(S.cm), sh = S.shape = shape(S.cm), rm = id => sh.remap[id] || id;
     S.doms = collect(tracker, site).map(d => { const a = place(d.dom, d.url, d.cat), auto = {...a, id: rm(a.id)}, man = S.assign[d.dom];
-      return {...d, auto, box: man && (man === "unplaced" || man.startsWith("side:") || S.cm.boxes.some(b => b.id === man)) ? rm(man) : auto.id, manual: !!man}; });
+      return {...d, auto, box: man && (man === "unplaced" || S.cm.boxes.some(b => b.id === man)) ? rm(man) : auto.id, manual: !!man}; });
   }
   async function saveAssign(dom, to) {
     const {data: cur, error: e1} = await SB.from("planning").select("data").eq("client", S.key).maybeSingle();
@@ -107,7 +105,7 @@ window.CatMap = (() => {
   // ---------- drawing ----------
   const boxes = () => S.cm.boxes;
   const shown = () => [...S.shape.main, ...S.shape.side];
-  const nameOf = id => id === "unplaced" ? "Not placed yet" : id.startsWith("side:") ? (SIDE.find(s => "side:" + s[0] === id) || [, id])[1] : ((boxes().find(b => b.id === id) || {}).name || id);
+  const nameOf = id => id === "unplaced" ? "Not placed yet" : ((boxes().find(b => b.id === id) || {}).name || id);
   const kindLabel = b => b.kind === "star" ? "★ " + (S.cm.title.match(/–\s*(.+?)\s*\(/) || [, "Our"])[1].replace(/ AI$/, "") + "'s category" : b.kind === "adj" ? "Side cluster" : "Main line";
   function stats(id) {
     const l = S.doms.filter(d => d.box === id), c = s => l.filter(d => d.status === s).length;
@@ -127,7 +125,6 @@ window.CatMap = (() => {
       <div class="cm-h"><span class="cm-n">${b.kind === "star" ? "★ " : ""}${esc(b.name)}</span>${tag ? `<span class="cm-k">${esc(tag)}</span>` : ""}</div>
       <div class="cm-pb" title="${s.reached} of ${s.all} domains reached (${pct}%)"><i style="width:${pct}%"></i></div>
       <div class="cm-chips"><span>${s.all} domains</span><span>${s.reached} reached</span><span class="lv">${s.exchanged} live</span></div>
-      ${S.kw && b.kws.length ? `<table class="cm-kw">${b.kws.slice(0, 6).map(k => `<tr><td>${esc(k[0])}</td><td>${Number(k[1] || 0).toLocaleString()}</td></tr>`).join("")}${b.kws.length > 6 ? `<tr><td colspan="2" class="muted">+${b.kws.length - 6} more keywords</td></tr>` : ""}</table>` : ""}
     </div>`;
   }
   function binHtml(id, label) {
@@ -145,7 +142,7 @@ window.CatMap = (() => {
     const link = `<div class="cm-link" aria-hidden="true"><i></i></div>`;
     $("cmCanvas").innerHTML = `<div class="cm-tree">${main.map((b, i) => boxHtml(b, tag(b, i)) + (i < last ? link : "")).join("")}</div>
       ${side.length ? `<h3 class="cm-sh">Side clusters</h3><div class="cm-side">${side.map(b => boxHtml(b, "")).join("")}</div>` : ""}
-      <h3 class="cm-sh">Not a cluster</h3><div class="cm-bins">${SIDE.map(s => binHtml("side:" + s[0], s[1])).join("")}${binHtml("unplaced", "Not placed yet")}</div>
+      <div class="cm-bins">${binHtml("unplaced", "Not placed yet")}</div>
       <p class="cm-key"><span><i class="c-live"></i>Live exchange</span><span><i class="c-reached"></i>Reached, none live</span><span><i class="c-none"></i>Nobody reached</span></p>`;
     apply(); drawDrawer();
   }
@@ -155,7 +152,7 @@ window.CatMap = (() => {
     const d = $("cmDrawer"); if (!S.open) { d.hidden = true; return; }
     const id = S.open, b = boxes().find(x => x.id === id), s = stats(id);
     const f = S.filter, list = s.list.filter(x => f === "all" || (f === "reached" ? reached(x.status) : f === "replied" ? (x.status === "replied" || x.status === "agreed" || x.status === "exchanged") : x.status === f)).sort(order);
-    const opts = [...shown().map(x => [x.id, x.name]), ...SIDE.map(x => ["side:" + x[0], x[1]]), ["unplaced", "Not placed yet"]];
+    const opts = [...shown().map(x => [x.id, x.name]), ["unplaced", "Not placed yet"]];
     const tab = (k, l, n) => `<button type="button" class="tb" data-f="${k}" aria-pressed="${f === k}">${l} <b>${n}</b></button>`;
     d.hidden = false;
     d.innerHTML = `<div class="dr-h"><div><p class="eyebrow">${b ? esc(kindLabel(b)) : "Not a cluster"}</p><h3>${b && b.kind === "star" ? "★ " : ""}${esc(nameOf(id))}</h3></div>
@@ -180,7 +177,6 @@ window.CatMap = (() => {
   const zoomBy = d => { S.scale = Math.min(1.4, Math.max(.6, Math.round((S.scale + d) * 10) / 10)); apply(); };
   function bind() {
     $("cmIn").onclick = () => zoomBy(.1); $("cmOut").onclick = () => zoomBy(-.1);
-    $("cmKw").onchange = e => { S.kw = e.target.checked; draw(); };
     $("cmQ").addEventListener("input", e => { S.q = e.target.value.trim().toLowerCase(); draw();
       if (!S.q || !S.cm) { $("cmQn").textContent = ""; return; }
       const m = S.doms.find(d => d.dom.includes(S.q)), kb = shown().filter(b => hitBox(b.id)).length;

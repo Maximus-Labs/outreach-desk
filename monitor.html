@@ -140,6 +140,19 @@ textarea.body { width: 100%; min-height: 220px; resize: vertical }
 .ledf .lf.on { color: var(--text); background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--accent) }
 .ledf .lf:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 .ledf[hidden] { display: none }
+.notices { display: grid; gap: 6px; margin: 0 0 14px } .notices[hidden] { display: none }
+.notice { display: flex; gap: 10px; align-items: baseline; padding: 9px 14px; border-radius: var(--r-ui); font-size: 13px; background: var(--surface); box-shadow: inset 3px 0 0 var(--sky), inset 0 0 0 1px var(--line); color: var(--text2) }
+.notice.warn { box-shadow: inset 3px 0 0 var(--warn), inset 0 0 0 1px var(--line) } .notice.bad { box-shadow: inset 3px 0 0 var(--bad), inset 0 0 0 1px rgba(255,107,107,.4); color: var(--text) }
+.notice.error { box-shadow: inset 3px 0 0 var(--bad), inset 0 0 0 1px rgba(255,107,107,.4); color: var(--text) }
+.notice b { font: 500 10.5px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--text3); flex: none }
+.notices details summary { cursor: pointer; font-size: 12.5px; color: var(--text3); padding: 2px 4px }
+.exscore { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px } .exscore[hidden] { display: none }
+.exscore > div { padding: 10px 12px; border-radius: var(--r-ui); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line) }
+.exscore span { display: block; font-size: 12px; color: var(--text3) } .exscore b { font: 600 22px var(--mono); color: var(--text) } .exscore small { display: block; font-size: 11.5px; color: var(--text3); margin-top: 2px; overflow-wrap: anywhere }
+.exscore .both { box-shadow: inset 0 0 0 1.5px #d95aa0 }
+.xside { display: inline-block; vertical-align: 1px; font: 500 10px var(--mono); text-transform: uppercase; letter-spacing: .05em; margin-right: 6px; padding: 2px 7px; border-radius: 999px; white-space: nowrap }
+.xside.xs-ok { background: var(--good-soft); color: var(--good) } .xside.xs-no { background: var(--bad-soft); color: var(--bad) } .xside.xs-q { background: var(--warn-soft); color: var(--warn) } .xside.xs-un { background: var(--raised); color: var(--text3) }
+.exsplit { grid-column: 1 / -1; margin: -4px 0 2px; font-size: 11.5px; color: var(--text3); display: flex; gap: 10px; flex-wrap: wrap } .exsplit b { color: var(--text2); font-family: var(--mono) }
 .hint.err { color: var(--bad) }
 .hint.ok { color: var(--good) }
 .confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; border-radius: var(--r-ui); background: var(--sky-soft); font-size: 13.5px }
@@ -424,9 +437,10 @@ table.led td.muted { color: var(--text3) }
     <!-- HOME (team) -->
     <div id="view-home" class="view" hidden>
       <header class="page-head">
-        <div><h1>Home</h1><div class="sub">Updated 3 times a day: about 10:00, 14:00 and 17:00 IST</div></div>
+        <div><h1>Home</h1><div class="sub">Apollo and mailboxes read 3 times a day: about 10:00, 14:00 and 17:00 IST</div></div>
         <span class="stamp" id="home-updated"></span>
       </header>
+      <div class="notices" id="home-notices" hidden role="status"></div>
       <section aria-label="Emails per day">
         <div class="home-top"><div class="daybox" id="home-day"></div><div id="home-cal"></div></div>
       </section>
@@ -442,6 +456,7 @@ table.led td.muted { color: var(--text3) }
         <h1 id="client-name">Client</h1>
         <span class="stamp" id="client-updated"></span>
       </header>
+      <div class="notices" id="client-notices" hidden role="status"></div>
       <div class="top2"><div id="client-card"></div><div id="client-cal"></div></div>
       <section aria-label="Performance"><div id="client-perf"></div></section>
       <section aria-label="Domain Rating growth"><div id="client-dr"></div></section>
@@ -450,6 +465,7 @@ table.led td.muted { color: var(--text3) }
           <h2 id="h-st">Outreach status</h2>
           <div class="seg" role="tablist" aria-label="Outreach status" id="seg"></div>
         </div>
+        <div class="exscore" id="exscore" hidden></div>
         <div class="st-tools"><p class="hint" id="st-hint"></p><button type="button" class="copy-btn" id="copy-ex" hidden>Copy table</button></div>
         <div class="table-wrap scroll2 five" id="st-wrap">
           <table>
@@ -483,6 +499,28 @@ table.led td.muted { color: var(--text3) }
   };
   const link = url => url ? el("a", { href: /^https?:\/\//.test(url) ? url : "https://" + url, target: "_blank", rel: "noopener", text: url.replace(/^https?:\/\/(www\.)?/, "") }) : "–";
   const empty = (cols, text) => el("tr", {}, el("td", { colspan: String(cols), class: "empty", text }));
+  // Notice bar: what the worker found wrong or worth a look this run (desk_state metrics → Site "notices").
+  // Errors and warnings always show; notes fold away under them.
+  const NLV = { error: [0, "Problem"], warn: [1, "Check"], info: [2, "Note"] };
+  const drawNotices = (id, list, max = 99) => {   // max: how many problems / checks show before the rest fold away
+    const box = $(id); if (!box) return;
+    const l = (list || []).filter(x => x && x.text).sort((a, b) => (NLV[a.level] || NLV.info)[0] - (NLV[b.level] || NLV.info)[0]);
+    box.hidden = !l.length; if (!l.length) return box.replaceChildren();
+    const row = x => el("div", { class: "notice " + (NLV[x.level] ? x.level : "info") }, el("b", { text: (NLV[x.level] || NLV.info)[1] }), el("span", { text: x.text }));
+    const top = l.filter(x => x.level === "error" || x.level === "warn"), notes = l.filter(x => !top.includes(x));
+    const errs = top.filter(x => x.level === "error"), shown = [...errs, ...top.filter(x => x.level !== "error").slice(0, Math.max(0, max - errs.length))];
+    const more = [...top.filter(x => !shown.includes(x)), ...notes];
+    if (!shown.length && more.length <= 3) return box.replaceChildren(...more.map(row));
+    const nm = more.length - notes.length, words = [nm ? `${nm} more to check` : "", notes.length ? `${notes.length} note${notes.length > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ");
+    box.replaceChildren(...shown.map(row), ...(more.length ? [el("details", {}, el("summary", { text: words }), ...more.map(row))] : []));
+  };
+  // One side of an exchange, from the worker's daily page check (the same rule as metrics.side in the worker).
+  const SIDES = { live: ["xs-ok", "Live"], live_unconfirmed: ["xs-q", "Live · not rechecked"], missing: ["xs-no", "No link"], mention: ["xs-q", "Named, no link"],
+    blocked: ["xs-q", "Page blocked"], unchecked: ["xs-un", "Not checked"] };
+  const sideOf = (chk, w) => { const v = (chk || {})[w]; if (v === "ok") return "live"; if (v === "unreachable") return chk[w + "_ok_at"] ? "live_unconfirmed" : "blocked";
+    return v == null || v === "" || v === "-" ? "unchecked" : v === "mentioned" ? "mention" : "missing"; };
+  const sidePill = (x, w) => { if (!x.check) return null; const [cls, t] = SIDES[sideOf(x.check, w)];
+    return el("span", { class: "xside " + cls, title: x.check.at ? `${w === "their" ? "Their page" : "Our page"} checked ${String(x.check.at).slice(0, 10)}` : "", text: t }); };
 
   // Small overlay listing companies (domain, first names under it, "N people" when more than one).
   function overlay(title, groups, foot, catOfCo) {
@@ -513,7 +551,7 @@ table.led td.muted { color: var(--text3) }
   function sentBox(c) {
     // Delivered = Apollo's delivered count (the report's "Emails sent"); bounced = first emails sent minus delivered.
     const total = c.sent_total ?? c.sent ?? 0, delivered = Number(c.sent) || 0;
-    const b = delivered ? Math.max(total - delivered, 0) : (c.bounced || 0);
+    const b = c.apollo_at ? (c.bounced || 0) : delivered ? Math.max(total - delivered, 0) : (c.bounced || 0);
     const row = (label, v, cls) => el("li", {}, el("div", { class: "ov-co" }, el("span", { text: label }), el("span", { class: "ov-num " + (cls || ""), text: String(v) })));
     const dlg = el("dialog", { class: "ov", "aria-label": "Emails sent" });
     const close = el("button", { type: "button", class: "ov-x", "aria-label": "Close", text: "✕" });
@@ -554,9 +592,10 @@ table.led td.muted { color: var(--text3) }
     const exL = c.exchanges || [], nUrl = v => String(v || "").split(/\n+/).filter(u => u.trim()).length;
     const ex = exL.length ? { swaps: exL.reduce((a, x) => a + Math.max(1, nUrl(x.their_url), nUrl(x.our_url)), 0), companies: new Set(exL.map(x => x.partner)).size }
       : (c.exchange || { companies: 0, swaps: 0 });
+    const xs = c.exchange_split && typeof c.exchange_split.their === "number" ? c.exchange_split : null;   // the daily check of both pages
     const recv = () => overlay(`Emails received · ${n(c.replies)} companies`, c.ov_received || [], `${c.reply_people || 0} people from ${n(c.replies)} companies`, coCat(c));
     const openOv = () => overlay(`Open threads · ${(c.ov_open || []).length} companies`, c.ov_open || [], "Sorted by where each conversation stands", coCat(c));
-    // Needs our reply: ONE source, the worker's per-company list (rebuilt after every 30-min mail check), always companies
+    // Needs our reply: ONE source, the worker's per-company list (rebuilt after every mail check, 3 times a day), always companies
     const replyOv = () => overlay(`Needs our reply · ${(c.list_reply || []).length} companies`, c.ov_reply || [],
       c.lists_at ? "From the mail check " + new Date(c.lists_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "");
     const toggle = el("div", { class: "cp", role: "group", "aria-label": "Count companies or people" });
@@ -566,26 +605,29 @@ table.led td.muted { color: var(--text3) }
         const b = el("button", { type: "button", "aria-pressed": String(CP === k), text: lab }); b.onclick = () => setCP(k); return b; }));
       const co = CP === "companies";
       // [label, number, unit word, onClick, highlight]
+      const fuOk = c.followup_people != null;   // the worker reads Apollo: scheduled = waiting for a first email + in follow-ups
       const rows = co ? [
-        ["Emails scheduled", n(c.queued_cos), "companies"],
+        [fuOk ? "Waiting for first email" : "Emails scheduled", n(c.queued_cos), "companies"],
+        fuOk ? ["In follow-ups", n(c.followup_cos), "companies"] : null,
         ["Emails sent", n(c.cos_reached), "companies", () => sentBox(c)],
-        ["Emails received", n(cntOf(c, c.replies, "replies", "received")), "companies", recv],
+        ["Emails received", n(c.groups ? c.replies : cntOf(c, c.replies, "replies", "received")), "companies", recv],
         ["Open threads", String(cntOf(c, (c.ov_open || []).length, "open", "ov_open")), "companies", openOv],
         ["Replies received today", String(todayCos(c).length), "companies", () => overlay(`Replies received today · ${todayCos(c).length} companies`,
           todayCos(c).map(x => ({ company: x, names: [], people: 0, tags: [] })), "Companies that emailed us today (IST). This number only goes up during the day."), false],
         ["Needs our reply", String((c.list_reply || []).length), "companies", replyOv, (c.list_reply || []).length > 0],
         hasOurs(c) ? ["Our work owed", String(cntOf(c, c.list_ours.length, "list_ours", "ours", "our_work_owed")), "companies", null, c.list_ours.length > 0] : null,
         ["Needs client reply", String(cntOf(c, (c.list_waiting || []).length, "list_waiting", "waiting", "needs_client_reply")), "companies"],
-        ["Exchange", String(cntOf(c, ex.companies, "exchanges")), `domains · ${ex.swaps} links`],
+        ["Exchange", String(cntOf(c, ex.companies, "exchanges")), xs ? "domains · their page links us" : `domains · ${ex.swaps} links`],
       ].filter(Boolean) : [
-        ["Emails scheduled", n(c.queued_people ?? c.scheduled), "people"],   // people at those companies, none emailed yet (as Home)
+        [fuOk ? "Waiting for first email" : "Emails scheduled", n(c.queued_people ?? c.scheduled), "people"],   // people at those companies, none emailed yet (as Home)
+        fuOk ? ["In follow-ups", n(c.followup_people), "people"] : null,
         ["Emails sent", n(Math.max(c.sent_total || 0, c.sent || 0) || (c.sent_total ?? c.sent)), "people", () => sentBox(c)],
         ["Emails received", String(c.reply_people || 0), "people", recv],
         ["Open threads", String(peopleIn(c.ov_open)), "people", openOv],
         ["Needs our reply", String(peopleIn(c.ov_reply)), "people", replyOv, peopleIn(c.ov_reply) > 0],
         hasOurs(c) ? ["Our work owed", String(namesIn(c.list_ours)), "people", null, c.list_ours.length > 0] : null,
         ["Needs client reply", String(namesIn(c.list_waiting)), "people"],
-        ["Exchange", String(ex.swaps), "links secured"],
+        ["Exchange", String(xs ? xs.pairs ?? ex.swaps : ex.swaps), "links secured"],
       ].filter(Boolean);
       const dl = el("dl", { class: "rowsA" });
       for (const [label, v, unit, open, hot] of rows) {
@@ -600,19 +642,24 @@ table.led td.muted { color: var(--text3) }
           const b = el("button", { type: "button", class: "rstrip", "aria-label": `Where the replies stand: ${strip.title}. Show list` }, strip); b.onclick = recv;
           dl.append(el("dd", { class: "rrow" }, b));
         }
+        if (label === "Exchange" && xs) dl.append(el("dd", { class: "exsplit", title: "Checked daily on both pages" },
+          el("span", {}, "Their side live ", el("b", { text: String(xs.their) })), el("span", {}, "Our side live ", el("b", { text: String(xs.ours) })),
+          el("span", {}, "Both live ", el("b", { text: String(xs.both) }))));
       }
       const o = c.outcomes;
       body.replaceChildren(dl);
     };
     // Interested / Exchanged / Not interested / Uncontacted: the worker's Outreach Tracker counts (desk_state "tracker_stats");
     // before that key exists, the reply outcomes and the not-yet-emailed queue ("–" where the data has none)
-    const ts = TS[Shell.keyOf(c.slug)], num = v => typeof v === "number" ? v : null;
-    const g4 = ts ? { pos: num(ts.interested), live: num(ts["Article live"]), neg: num(ts.not_interested), un: num(ts["Not sent"]) }
+    const ts = c.groups ? null : TS[Shell.keyOf(c.slug)], num = v => typeof v === "number" ? v : null;
+    const g4 = c.groups ? { pos: c.groups.interested, live: c.groups.exchanged, neg: c.groups.not_interested, hold: c.groups.on_hold } : ts ? { pos: num(ts.interested), live: num(ts["Article live"]), neg: num(ts.not_interested), un: num(ts["Not sent"]) }
       : c.outcomes ? { ...g3n(breakdown(c.outcomes, c).n), un: c.queued_cos } : { un: c.queued_cos };
     const src = ts ? " (Outreach Tracker)" : "";
-    const c4 = el("div", { class: "c4" }, ...[["Interested", g4.pos, G3[1][2], "Replied and interested" + src],
+    const c4 = el("div", { class: "c4" }, ...(c.groups ? [["Exchanged", g4.live, G3[0][2], "Replied, and their page links us (checked daily)"],
+      ["Interested", g4.pos, G3[1][2], "Replied: agreed or still talking"], ["Not interested", g4.neg, G3[2][2], "Replied: declined, paid only, or below their DR/DA bar"],
+      ["On hold", g4.hold, G3[3][2], "Replied: asked us to come back later"]] : [["Interested", g4.pos, G3[1][2], "Replied and interested" + src],
       ["Exchanged", g4.live, G3[0][2], "Article live" + src], ["Not interested", g4.neg, G3[2][2], "Not interested" + src],
-      ["Uncontacted", g4.un, "#5c5c66", (ts ? "Not sent yet" : "Companies in the sequence nobody has emailed yet") + src]].map(([l, v, col, t]) =>
+      ["Uncontacted", g4.un, "#5c5c66", (ts ? "Not sent yet" : "Companies in the sequence nobody has emailed yet") + src]]).map(([l, v, col, t]) =>
       el("div", { class: v == null ? "na" : null, style: `--oc:${col}`, title: t }, el("span", { text: l }), el("b", { text: v == null ? "–" : String(v) }))));
     card.append(el("div", { class: "card-head" }, el("h3", { title: c.name }, href ? el("a", { href, text: c.name }) : c.name), toggle), c4, body);
     card.append(el("div", { class: "alerts card-foot" }, ...(c.alerts || []).map(a => el("span", { class: "pill warn", text: a }))));
@@ -631,7 +678,7 @@ table.led td.muted { color: var(--text3) }
   function homeQueue(d) {
     const cs = d.clients.filter(c => !c.placeholder);
     $("home-queue").replaceChildren(el("div", { class: "queue" },
-      el("div", { class: "queue-head" }, el("h3", { text: "Emails scheduled" }), el("span", { text: "New companies in the sequences that nobody has emailed yet (all of a client’s senders) · refill when below 20" })),
+      el("div", { class: "queue-head" }, el("h3", { text: "Waiting for first email" }), el("span", { text: "Companies in the Apollo sequences that nobody has emailed yet (all of a client’s senders) · refill when below 20" })),
       el("div", { class: "queue-grid" }, ...cs.map(c => {
         const v = c.queued_cos, low = typeof v === "number" && v < 20;
         return el("a", { class: "q" + (low ? " low" : ""), href: "monitor.html?c=" + c.slug }, c.name,
@@ -729,7 +776,12 @@ table.led td.muted { color: var(--text3) }
     const t = {};
     if (c.trend) for (const [d, v] of Object.entries(c.trend)) t[d] = [...v];
     else for (const [d, [s, r, f = 0]] of Object.entries(c.days || {})) t[d] = [s + f, 0, r, 0];
-    if ((c.exchanges || []).length || !c.trend) {   // one per partner company, on its first live date (as the card's Exchange)
+    if (c.metrics_at && c.trend) {   // the worker's trend: exchanges = their page links us, on the day it went live
+      if (c.replies_undated) { t._rundated = c.replies_undated; t._rundk = c.replies_undated_kinds || {}; }
+      t._links = {}; t._linksU = 0;
+      for (const x of c.exchange_rows || []) { const d = String(x.live || "").slice(0, 10);
+        if (/^\d{4}-/.test(d)) t._links[d] = (t._links[d] || 0) + 1; else t._linksU += 1; }
+    } else if ((c.exchanges || []).length || !c.trend) {   // one per partner company, on its first live date (as the card's Exchange)
       for (const d of Object.keys(t)) t[d][3] = 0;
       const first = {};
       for (const x of c.exchanges || []) { const d = exDay(x), k = x.partner; if (!(k in first) || (d && (!first[k] || d < first[k]))) first[k] = d; }
@@ -753,7 +805,7 @@ table.led td.muted { color: var(--text3) }
   // What happened with each reply, one colour per kind (cards and Home share these).
   const CATS = [["live", "Live", "#1fa067"], ["agreed", "Agreed, not live yet", "#93dcb4"], ["talks", "In talks", "#e8962e"],
     ["paid", "Paid placement", "#e6c53f"], ["bar", "Below their DR/DA bar", "#2bb3c0"], ["declined", "Declined / not a fit", "#ececee"],
-    ["away", "Out of office", "#050506"]];
+    ["away", "On hold", "#050506"]];
   const catOf = r => { const [g, w] = r.split(":");
     return g === "progress" ? "talks" : g === "none" ? "away" : w === "Paid only" ? "paid" : w === "Below their DR/DA bar" ? "bar" : "declined"; };
   // Counts per kind, plus the reasons inside each. Companies with only an out-of-office come from the outcome summary,
@@ -798,7 +850,7 @@ table.led td.muted { color: var(--text3) }
 
   function perf(box, trend, outs) {   // outs: [{outcomes, client}] for the Replies box when the data has no per-day kinds
     const today = todayIST();
-    const keys = Object.keys(trend || {}).filter(k => /^\d{4}-/.test(k)).sort(), undated = (trend || {})._undated || 0;
+    const keys = Object.keys(trend || {}).filter(k => /^\d{4}-/.test(k)).sort(), undated = (trend || {})._undated || 0, rUndated = (trend || {})._rundated || 0;
     let range = "all", group = "month", on = [true, false, false, false], rf = "all";   // 3 months and All open as one point per month   // rf: which replies the Replies line counts
     const segOf = (opts, cur, set) => el("div", { class: "seg", role: "tablist" }, ...opts.map(([k, lab]) => {
       const b = el("button", { type: "button", role: "tab", "aria-selected": String(k === cur), text: lab });
@@ -822,12 +874,14 @@ table.led td.muted { color: var(--text3) }
       }
       const pts = [...buckets.entries()];
       const split = keys.some(k => (trend[k] || []).length > 4);
-      const lineCol = c => c === "#050506" ? "#6b6b74" : c;   // the black of "Out of office" would vanish on the dark chart
+      const lineCol = c => c === "#050506" ? "#6b6b74" : c;   // the black of "On hold" would vanish on the dark chart
       const ser = METRICS.map((m, i) => ({ col: i, color: m.color, label: m.label, scale: i })).filter((x, i) => on[i]);
       const tileCol = i => METRICS[i].color;
       // Replies box: Interested / Not interested / On hold, for the chosen range when the data has per-day kinds, else all time
       let gn, gw, allTime = false;
-      if (kinds) { const kn = Object.fromEntries(ALL.map((k, j) => [k, totals[7 + j] || 0])); gn = g3n(kn); gw = g3why(kn); }
+      if (kinds) { const kn = Object.fromEntries(ALL.map((k, j) => [k, totals[7 + j] || 0]));
+        if (range === "all") for (const [k, n] of Object.entries((trend || {})._rundk || {})) { const u = k === "hold" ? "away" : k; if (u in kn) kn[u] += n; }   // replies with no date
+        gn = g3n(kn); gw = g3why(kn); }
       else if (outs && outs.length) { const kn = {}; for (const o of outs) { const b = breakdown(o.outcomes, o.client); for (const k of ALL) kn[k] = (kn[k] || 0) + b.n[k]; }
         gn = g3n(kn); gw = g3why(kn); allTime = true; }
       const g3row = gn ? el("span", { class: "tg3", title: allTime ? "All time" : "" }, ...G3.map(([g, l, col]) => el("span", { title: gw[g] || l }, el("i", { style: `background:${col}` }), `${l} `, el("b", { text: String(gn[g]) })))) : null;
@@ -838,6 +892,7 @@ table.led td.muted { color: var(--text3) }
           el("span", { class: "tl" }, el("span", { class: "box", text: on[i] ? "✓" : "" }), m.label),
           i === 3 ? el("span", { class: "tv", title: range === "all" && undated ? `includes ${undated} with no live date` : "" },
               (totals[3] + (range === "all" ? undated : 0)).toLocaleString("en-IN"), el("small", { class: "tvu", text: " domains" }))
+            : i === 2 && range === "all" && rUndated && rf === "all" ? el("span", { class: "tv", title: `includes ${rUndated} with no reply date` }, (totals[2] + rUndated).toLocaleString("en-IN"))
             : el("span", { class: "tv", text: totals[i].toLocaleString("en-IN") }),
           i === 2 ? g3row : null,
           i === 3 ? el("span", { class: "tlinks", text: `${linksIn(start).toLocaleString("en-IN")} links secured` }) : null);
@@ -920,9 +975,11 @@ table.led td.muted { color: var(--text3) }
     calendar($("home-cal"), all, day => homeDay(d, day));
     homeQueue(d);
     homeOutcomes(d);
+    drawNotices("home-notices", d.clients.flatMap(c => c.notices || []), 3);
     const tot = {};
     for (const c of d.clients) for (const [day, v] of Object.entries(trendOf(c))) {
-      if (day === "_undated" || day === "_linksU") { tot[day] = (tot[day] || 0) + v; continue; }
+      if (day === "_undated" || day === "_linksU" || day === "_rundated") { tot[day] = (tot[day] || 0) + v; continue; }
+      if (day === "_rundk") { const K = tot._rundk || (tot._rundk = {}); for (const [k, n] of Object.entries(v)) K[k] = (K[k] || 0) + n; continue; }
       if (day === "_links") { const L = tot._links || (tot._links = {}); for (const [k, n] of Object.entries(v)) L[k] = (L[k] || 0) + n; continue; }
       const a = tot[day] || (tot[day] = [0, 0, 0, 0]); v.forEach((x, i) => a[i] = (a[i] || 0) + (x || 0)); }
     perf($("home-perf"), tot, d.clients.filter(c => c.outcomes).map(c => ({ outcomes: c.outcomes, client: c })));
@@ -953,19 +1010,19 @@ table.led td.muted { color: var(--text3) }
     return gs.flatMap(g => g.map((x, i) => ({ ...x, _i: i, _n: g.length })));
   };
   const VIEWS = [
-    { key: "completed", label: "Completed", hint: "Each partner, the page that lists us, and the page where we listed them.",
+    { key: "completed", label: "Completed", hint: "Each partner, the page that lists us, and the page where we listed them. Both pages are checked for the link every day.",
       head: ["Partner", "DR", "Led by", "Their page (lists us)", "Our page (lists them)", "Live since"], empty: "No completed link exchanges yet.",
       rows: exPairs, row: x => [x._i ? null : el("td", { class: "partner pgrp", rowspan: String(x._n) }, el("span", { text: x.partner }),
           x._n > 1 ? el("small", { text: `${x._n} exchanges` }) : null), x._i ? null : drCell(x.partner, { rowspan: String(x._n) }),
         x._i ? null : el("td", { class: "led", rowspan: String(x._n) }, originTag(x) || el("span", { class: "muted", text: "–" })),
-        el("td", { class: "url" }, link(x.their_url), x.their_date ? el("small", { text: x.their_date }) : null),
-        el("td", { class: "url" }, link(x.our_url), x.our_date ? el("small", { text: x.our_date }) : null),
+        el("td", { class: "url" }, sidePill(x, "their"), link(x.their_url), x.their_date ? el("small", { text: x.their_date }) : null),
+        el("td", { class: "url" }, sidePill(x, "our"), link(x.our_url), x.our_date ? el("small", { text: x.our_date }) : null),
         el("td", { class: "when num", text: x.live || "Earlier" })] },
-    { key: "list_reply", label: "Needs our reply", hint: "They replied and the next message is ours (Late after 3 days without our answer), or we wrote and have had no reply for 5 days.",
+    { key: "list_reply", label: "Needs our reply", hint: "They replied and the next message is ours (Late after 3 days without our answer), or we wrote and have had no reply for 7 days.",
       head: ["Company", "DR", "Contact", "Status", "Last message"], empty: "Nobody is waiting on us." },
     { key: "list_ours", label: "Our work owed", hint: "We owe the next step (publish their entry, send our page or link); no email is due until it is done.",
       head: ["Company", "DR", "Contact", "Status", "Last message"], empty: "We owe nothing right now.", when: hasOurs },
-    { key: "list_waiting", label: "Needs client reply", hint: "We sent the last email and are waiting for them. After 5 days with no answer it moves to Needs our reply.",
+    { key: "list_waiting", label: "Needs client reply", hint: "We sent the last email and are waiting for them. After 7 days with no answer it moves to Needs our reply.",
       head: ["Company", "DR", "Contact", "Status", "Last message"], empty: "No conversation is waiting on them." },
     { key: "list_paid", label: "Paid", hint: "They offered a paid placement instead of a link exchange.",
       head: ["Company", "DR", "Contact", "Status", "Last message"], empty: "No paid offers." },
@@ -984,6 +1041,7 @@ table.led td.muted { color: var(--text3) }
     document.title = `${c.name} · Outreach Desk`;
     $("client-name").textContent = c.name;
     $("client-card").replaceChildren(card(c, null));
+    drawNotices("client-notices", c.notices);
     calendar($("client-cal"), c.days || {}, () => {});
     perf($("client-perf"), trendOf(c), c.outcomes ? [{ outcomes: c.outcomes, client: c }] : []);
     let current = "completed", ledF = "";
@@ -995,8 +1053,17 @@ table.led td.muted { color: var(--text3) }
       bar.replaceChildren(...opts.map(([k, l]) => { const b = el("button", { type: "button", class: "lf" + (k === ledF ? " on" : ""), "aria-pressed": String(k === ledF) }, l, el("b", { text: String(cnt(k)) }));
         b.onclick = () => { ledF = k; show("completed"); }; return b; }));
     };
+    // Scoring table of the exchanges: their side live / our side live / both, per partner company, from the daily page check
+    const exScore = () => {
+      const box = $("exscore"), xs = c.exchange_split; box.hidden = current !== "completed" || !xs || typeof xs.their !== "number"; if (box.hidden) return;
+      const few = l => (l || []).length ? (l.length > 3 ? l.slice(0, 3).join(", ") + ` +${l.length - 3}` : l.join(", ")) : "";
+      const tile = (cls, label, n, sub) => el("div", { class: cls || null }, el("span", { text: label }), el("b", { text: String(n) }), sub ? el("small", { text: sub }) : null);
+      box.replaceChildren(tile("", "Their side live", xs.their, xs.their_only && xs.their_only.length ? "Only theirs: " + few(xs.their_only) : "Their page links us"),
+        tile("", "Our side live", xs.ours, xs.ours_only && xs.ours_only.length ? "Only ours: " + few(xs.ours_only) : "Our page links them"),
+        tile("both", "Both sides live", xs.both, `of ${xs.partners} partners · ${xs.pairs} page pairs` + ((xs.neither || []).length ? ` · neither: ${few(xs.neither)}` : "")));
+    };
     const show = key => {
-      current = key; const v = VIEWS.find(v => v.key === key); const rows = v.rows ? v.rows(c, ledF) : (c[key] || []); ledBar();
+      current = key; const v = VIEWS.find(v => v.key === key); const rows = v.rows ? v.rows(c, ledF) : (c[key] || []); ledBar(); exScore();
       for (const b of $("seg").children) b.setAttribute("aria-selected", String(b.dataset.key === key));
       $("st-hint").replaceChildren(v.hint + " DR: ", el("a", { href: "https://ahrefs.com/", target: "_blank", rel: "noopener", text: "Domain Rating by Ahrefs" }), ".");
       $("copy-ex").hidden = key !== "completed" || !rows.length;

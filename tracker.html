@@ -100,31 +100,47 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
   const col = n => { let s = ""; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
   const WIDE = /url|people|notes|reason|offers|article|partner page|what we added/i, MID = /domain|parent|sequence|status|category|source|batch/i;
   const st = {client: new URLSearchParams(location.search).get("c") || "easywebinar", rows: null, at: "", sort: null, f: {}, q: "",
-    view: ({articles: "articles", prompts: "prompts"})[new URLSearchParams(location.search).get("v")] || "tracker", stage: "All"};
+    score: null, view: ({articles: "articles", prompts: "prompts"})[new URLSearchParams(location.search).get("v")] || "tracker", stage: "All"};
   const STAGES = ["Outreached", "Replied", "Accepted", "Article live", "Not sent"];
   const STCLS = {"Article live": "live", "Accepted": "acc", "Replied": "rep", "Outreached": "out", "Not sent": "no"};
   const FIRST = ["Domain", "Client", "Stage", "Reply outcome", "Channel", "Follow-ups", "First emailed", "Last emailed", "DR", "URL citations", "Brand mentions"];
   const SLUG = {easywebinar: "easywebinar", versatile: "versatile-club", luca: "luca", oliv: "oliv-ai", maximuslabs: "maximuslabs", teamvoy: "teamvoy"};
   const LED = {client_only: "Client-led", client: "Co-led", us: "MaximusLabs-led"};
   const fmtD = d => { if (!d) return ""; const t = new Date(d + "T00:00:00"); return isNaN(t) ? d : t.toLocaleDateString([], {day: "numeric", month: "short", year: "numeric"}); };
+  // One side of an exchange from the worker's daily page check (the same rule as metrics.side in the worker)
+  const SIDE_T = {live: "Live", live_unconfirmed: "Live (not rechecked)", missing: "No link", mention: "Named, no link", blocked: "Page blocked", unchecked: "Not checked"};
+  const sideOf = (chk, w) => { const v = (chk || {})[w]; if (v === "ok") return "live"; if (v === "unreachable") return chk[w + "_ok_at"] ? "live_unconfirmed" : "blocked";
+    return v == null || v === "" || v === "-" ? "unchecked" : v === "mentioned" ? "mention" : "missing"; };
+  const isLive = s => s === "live" || s === "live_unconfirmed";
   // Articles: one row per page pair, grouped by OUR article (the page on the client's site that now lists the partner)
   function articleRows(site) {
     const pairs = [];
     for (const x of site.exchanges || []) {
       const t = String(x.their_url || "").split(/\n+/).map(u => u.trim()).filter(Boolean), o = String(x.our_url || "").split(/\n+/).map(u => u.trim()).filter(Boolean);
       const n = Math.max(1, t.length, o.length);
-      for (let i = 0; i < n; i++) pairs.push({our: o[i] || "", their: t[i] || "", partner: x.partner, live: x.live || "", month: x.month || "", origin: x.origin || ""});
+      const ts = x.check ? sideOf(x.check, "their") : "", os = x.check ? sideOf(x.check, "our") : "";
+      for (let i = 0; i < n; i++) pairs.push({our: o[i] || "", their: t[i] || "", partner: x.partner, live: x.live || "", month: x.month || "", origin: x.origin || "",
+        ts, os, checked: x.check && x.check.at ? String(x.check.at).slice(0, 10) : ""});
     }
     const by = {};
     for (const p of pairs) (by[p.our || "(not added on our side yet)"] = by[p.our || "(not added on our side yet)"] || []).push(p);
-    const head = ["Our article", "Partners added", "Partner", "What we added", "Partner page (lists us)", "Live since", "Led by"];
+    const head = ["Our article", "Partners added", "Partner", "What we added", "Partner page (lists us)", "Their side", "Our side", "Both live", "Live since", "Led by", "Checked"];
     const rows = [];
     Object.entries(by).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).forEach(([our, list]) => {
       list.sort((a, b) => (b.live || "").localeCompare(a.live || ""));
-      list.forEach((p, i) => rows.push([our, i ? "" : String(list.length), p.partner, our.startsWith("(") ? "" : "Listed " + p.partner + " with a link",
-        p.their, p.live ? fmtD(p.live) : (p.month || "Earlier"), LED[p.origin] || ""]));
+      const added = p => our.startsWith("(") ? "" : p.os === "mention" ? "Named " + p.partner + ", no link yet" : p.os === "missing" ? "Link to " + p.partner + " not found on the page" : "Listed " + p.partner + " with a link";
+      list.forEach((p, i) => rows.push([our, i ? "" : String(list.length), p.partner, added(p),
+        p.their, SIDE_T[p.ts] || "", SIDE_T[p.os] || "", p.ts ? (isLive(p.ts) && isLive(p.os) ? "Yes" : "No") : "", p.live ? fmtD(p.live) : (p.month || "Earlier"), LED[p.origin] || "", p.checked]));
     });
     return [head, ...rows];
+  }
+  // the scoring line: partner companies with their side live / our side live / both (the worker's exchange_split when present)
+  function articleScore(site) {
+    const xs = site.exchange_split; if (xs && typeof xs.their === "number") return xs;
+    const by = {};
+    for (const x of site.exchanges || []) { if (!x.check) return null; const b = by[x.partner] = by[x.partner] || {t: false, o: false};
+      b.t = b.t || isLive(sideOf(x.check, "their")); b.o = b.o || isLive(sideOf(x.check, "our")); }
+    const v = Object.values(by); return {partners: v.length, their: v.filter(b => b.t).length, ours: v.filter(b => b.o).length, both: v.filter(b => b.t && b.o).length};
   }
   const cache = {};
 
@@ -203,9 +219,9 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
       await window.whenAuthed;
       const {data, error} = await SB.from("sheet_tabs").select("rows,updated_at").eq("tab", "site:" + SLUG[c[0]]).maybeSingle();
       if (error || !data) { $("wrap").innerHTML = `<div class="msg">${error ? esc(error.message) : "No exchange data for this client yet."}</div>`; $("count").textContent = ""; return; }
-      cache[key] = {rows: articleRows(data.rows || {}), updated_at: data.updated_at};
+      cache[key] = {rows: articleRows(data.rows || {}), score: articleScore(data.rows || {}), updated_at: data.updated_at};
     }
-    st.rows = cache[key].rows; st.at = cache[key].updated_at; st.sort = null;
+    st.rows = cache[key].rows; st.score = cache[key].score; st.at = cache[key].updated_at; st.sort = null;
     st.copied = new Date(st.at).toLocaleString([], {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
     if (st.rows.length < 2) { $("wrap").innerHTML = '<div class="msg">No live exchanges yet, so no articles changed.</div>'; $("count").textContent = ""; return; }
     render();
@@ -237,7 +253,7 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
       <tr class="hdr"><th class="rn">1</th>${head.map((h, i) => `<th class="${i === 0 ? "c0" : ""}" data-sort="${i}" title="Sort by ${esc(h)}">${esc(h)}${st.sort && st.sort[0] === i ? (st.sort[1] > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
       <tbody>${list.map(x => `<tr class="${iStage >= 0 ? "st-" + (STCLS[x.r[iStage]] || "") : ""}"><td class="rn">${x.n}</td>${head.map((_, ci) => cell(x.r[ci], ci)).join("")}</tr>`).join("")}</tbody></table>`;
     $("count").textContent = st.view === "articles"
-      ? `${new Set(body.map(r => r[0])).size} articles · ${body.length} partner links${st.copied ? " · updated " + st.copied : ""}`
+      ? `${new Set(body.map(r => r[0])).size} articles · ${body.length} partner links` + (st.score ? ` · partners: their side live ${st.score.their} · our side live ${st.score.ours} · both live ${st.score.both} of ${st.score.partners}` : "") + (st.copied ? " · updated " + st.copied : "")
       : `${list.length} of ${body.length} rows${st.copied ? " · copied " + st.copied : ""}`;
     document.querySelectorAll("[data-sort]").forEach(th => th.onclick = () => { const c = +th.dataset.sort; st.sort = st.sort && st.sort[0] === c ? (st.sort[1] > 0 ? [c, -1] : null) : [c, 1]; render(); });
     $("wrap").querySelector("tbody").onclick = e => { const td = e.target.closest("td[data-c]"); if (!td || e.target.tagName === "A") return;
