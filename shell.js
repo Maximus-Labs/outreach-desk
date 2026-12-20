@@ -112,17 +112,17 @@
   const keyOf = slugOrKey => (CLIENTS.find(c => c[0] === slugOrKey || c[1] === slugOrKey) || [slugOrKey])[0];
   const logo = (k, n) => LOGO[k] ? `<span class="sr-lg"><img src="https://www.google.com/s2/favicons?domain=${LOGO[k]}&sz=64" alt="" onerror="this.replaceWith(document.createTextNode('${esc(n[0])}'))"></span>`
     : `<span class="sr-lg">${esc((n || k || "?")[0])}</span>`;
-  // 20 Dec 2026: the worker runs 3 times a day (Supabase pg_cron 9:30 / 13:30 / 17:30 IST). The sidebar warns only when
-  // the last scheduled update (plus 30 minutes for the run itself) has passed without a newer mail check.
-  const SCHED_IST = [[9, 30], [13, 30], [17, 30]];
-  const SCHED_TXT = "Updated 9:30 · 13:30 · 17:30 IST";
+  // 20 Dec 2026: the desk updates 3 times a day, on the first hourly start after 9:30, 13:30 and 17:00 IST (about 10:00,
+  // 14:00, 17:00). The sidebar warns only when an hour has passed after a slot without a newer mail check.
+  const SCHED_IST = [[9, 30], [13, 30], [17, 0]];
+  const SCHED_TXT = "Updated about 10:00 · 14:00 · 17:00 IST";
   function missedUpdate(at, now = Date.now()) {
     const IST = 5.5 * 36e5, d = new Date(now + IST);
     const midnight = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - IST;   // today 00:00 IST
     let due = 0;
     for (const back of [1, 0]) for (const [h, m] of SCHED_IST) {
       const t = midnight - back * 864e5 + (h * 60 + m) * 6e4;
-      if (t + 30 * 6e4 <= now) due = Math.max(due, t);
+      if (t + 60 * 6e4 <= now) due = Math.max(due, t);
     }
     return Date.parse(at) < due;
   }
