@@ -77,6 +77,9 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
 /* Articles: the three swap columns (Blog we sent / Blog accepted / Published) */
 .g .mut{color:#80868b}.g .ok{color:#188038;font-weight:500}.g .warn{color:#b06000;font-weight:500}.g .hit{font-weight:700}
 .g tr.agreed td{background:#fffbeb}
+/* the final blurb on each live page: four lines in the cell, the whole text in the box below on click */
+.g .bl{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;white-space:pre-line;line-height:1.4}
+.sheet.articles .g td{vertical-align:top}.sheet.articles .cellbox.long{max-height:38vh}
 @media (max-width:860px){.shell{grid-template-columns:1fr}.side{display:none}body{overflow:auto}.search{min-width:0;flex:1}.search input{width:100%}}
 </style></head><body>
 <div class="shell">
@@ -167,9 +170,28 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     const a = side("Theirs", "Their page (links us)", p.their || p.theirAll, p.ts, p.their_date), b = side("Ours", "Our page (lists them)", p.our || p.ourAll, p.os, p.our_date);
     return {t: a.t + "\n" + b.t + (p.checked ? "\nChecked " + fmtD(p.checked) : ""), h: a.h + '<span class="mut"> · </span>' + b.h};
   }
+  // The final blurb on a live page (desk_state "blurbs", read by the worker's daily page check): the text about the company as it is live
+  // what an edit changed: the sentences that are only in the new text and only in the text before
+  function editNote(b) {
+    if (!b.c || !b.p) return "";
+    const cut = s => String(s).split(/\n|(?<=[^\d\s][.!?])\s+/).map(x => x.trim()).filter(Boolean), k = x => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+    const a = cut(b.p), n = cut(b.t), ka = new Set(a.map(k)), kn = new Set(n.map(k)), add = n.filter(x => !ka.has(k(x))), del = a.filter(x => !kn.has(k(x)));
+    return `\n\nCHANGED (seen ${fmtD(String(b.c).slice(0, 10))})` + (add.length ? "\nNew text:\n• " + add.join("\n• ") : "") + (del.length ? "\nText before:\n• " + del.join("\n• ") : "");
+  }
+  function blurbCell(b, url, state) {
+    const no = t => ({t, h: `<span class="mut">${esc(t)}</span>`});
+    if (!url) return no("Not published yet");
+    if (b && b.t) { const old = b.s !== "ok", day = fmtD(String(b.at || "").slice(0, 10));
+      const note = !old ? "" : b.s === "unreachable" ? `Page could not be opened today. Text as seen on ${day}:` : `Our check does not find the link today. Text as seen on ${day}:`;
+      return {t: `${note ? note + "\n" : ""}${b.t}${editNote(b)}\n\nRead from ${url} · ${day}`, h: `<div class="bl">${note ? `<span class="warn">${esc(note)}</span>\n` : ""}${b.c && Date.now() - Date.parse(b.c) < 30 * 864e5 ? `<span class="warn">Changed ${esc(dayMon(String(b.c).slice(0, 10)))}</span>\n` : ""}${esc(b.t)}</div>`}; }
+    if (b && b.s === "unreachable" || state === "blocked") return no("Page could not be opened");
+    if (b && b.s !== "ok" || state === "missing" || state === "mention") return no("Link is not on the page");
+    return no("Not read yet");
+  }
   // Articles: one row per page pair, grouped by OUR article (the page on the client's site that now lists the partner).
   // xrows (desk_state "exchanges") add the dates each side went live; trk (the tracker tab) adds what we pitched and what they chose.
-  function articleRows(site, xrows, trk) {
+  function articleRows(site, xrows, trk, blurbs) {
+    const bl = (p, u) => (blurbs || {})[host(p) + "|" + u];
     const pairs = [], tby = trackerBy(trk), xk = x => [x.partner, x.their_url, x.our_url].join("\u0001");
     const dates = {}, byPartner = {};
     for (const x of xrows || []) { dates[xk(x)] = x; (byPartner[x.partner] = byPartner[x.partner] || []).push(x); }
@@ -183,21 +205,21 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     }
     const by = {};
     for (const p of pairs) (by[p.our || "(not added on our side yet)"] = by[p.our || "(not added on our side yet)"] || []).push(p);
-    const head = ["Our article", "Partners added", "Partner", "Blog we sent", "Blog accepted", "Published", "What we added", "Partner page (lists us)", "Their side", "Our side", "Both live", "Live since", "Led by", "Checked"];
+    const head = ["Our article", "Partners added", "Partner", "Blurb on their page (about us)", "Blurb on our page (about them)", "Blog we sent", "Blog accepted", "Published", "Partner page (lists us)", "Their side", "Our side", "Both live", "Live since", "Led by", "Checked"];
     const rows = [];
     Object.entries(by).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).forEach(([our, list]) => {
       list.sort((a, b) => (b.live || "").localeCompare(a.live || ""));
-      const added = p => our.startsWith("(") ? "" : p.os === "mention" ? "Named " + p.partner + ", no link yet" : p.os === "missing" ? "Link to " + p.partner + " not found on the page" : "Listed " + p.partner + " with a link";
       list.forEach((p, i) => { const t = findT(tby, host(p.partner));
-        rows.push([our, i ? "" : String(list.length), p.partner, sentCell(t, p.our, p.partner), acceptedCell(t, p.our), publishedCell(p), added(p),
+        rows.push([our, i ? "" : String(list.length), p.partner, blurbCell(bl(p.partner, p.their || p.theirAll), p.their || p.theirAll, p.ts), blurbCell(bl(p.partner, p.our || p.ourAll), p.our || p.ourAll, p.os),
+          sentCell(t, p.our, p.partner), acceptedCell(t, p.our), publishedCell(p),
           p.their, SIDE_T[p.ts] || "", SIDE_T[p.os] || "", p.ts ? (isLive(p.ts) && isLive(p.os) ? "Yes" : "No") : "", p.live ? fmtD(p.live) : (p.month || "Earlier"), LED[p.origin] || "", p.checked]); });
     });
     const meta = {articles: new Set(rows.map(r => r[0])).size, links: rows.length, agreed: 0};
     // partners who agreed in the tracker but have no exchange row yet: the swap is accepted, nothing is published
     const inEx = new Set(pairs.map(p => host(p.partner))), AG = "(agreed, not published yet)";
     const agreed = Object.values(tby).filter(t => (t.stage === "Accepted" || /agreed/i.test(t.outcome)) && !inEx.has(host(t.domain)));
-    agreed.forEach((t, i) => rows.push([AG, i ? "" : String(agreed.length), t.domain, sentCell(t, "", t.domain), acceptedCell(t, ""),
-      {t: "Not published yet (no exchange row) · tracker: " + (t.outcome || t.stage), h: '<span class="mut">Not published yet</span>'}, "", "", "", "", "", "", "", ""]));
+    agreed.forEach((t, i) => rows.push([AG, i ? "" : String(agreed.length), t.domain, blurbCell(null, ""), blurbCell(null, ""), sentCell(t, "", t.domain), acceptedCell(t, ""),
+      {t: "Not published yet (no exchange row) · tracker: " + (t.outcome || t.stage), h: '<span class="mut">Not published yet</span>'}, "", "", "", "", "", "", ""]));
     meta.agreed = agreed.length;
     return {rows: [head, ...rows], meta, agreedLabel: AG};
   }
@@ -298,12 +320,13 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     $("stchips").innerHTML = "";
     $("wrap").innerHTML = '<div class="msg">Loading the articles…</div>';
     await window.whenAuthed;
-    const [{data, error}, ex, trk] = await Promise.all([SB.from("sheet_tabs").select("rows,updated_at").eq("tab", "site:" + SLUG[c[0]]).maybeSingle(),
-      SB.from("desk_state").select("value").eq("key", "exchanges").maybeSingle(), trackerRows(c[0])]);
+    const [{data, error}, ex, trk, blb] = await Promise.all([SB.from("sheet_tabs").select("rows,updated_at").eq("tab", "site:" + SLUG[c[0]]).maybeSingle(),
+      SB.from("desk_state").select("value").eq("key", "exchanges").maybeSingle(), trackerRows(c[0]),
+      SB.from("desk_state").select("value").eq("key", "blurbs").maybeSingle()]);
     if (tok !== st.tok) return;
     if (error || !data) { $("wrap").innerHTML = `<div class="msg">${error ? esc(error.message) : "No exchange data for this client yet."}</div>`; $("count").textContent = ""; return; }
     const xrows = ((((ex || {}).data || {}).value || {}).clients || {})[c[0]];
-    const a = articleRows(data.rows || {}, xrows, trk);
+    const a = articleRows(data.rows || {}, xrows, trk, ((((blb || {}).data || {}).value || {}).clients || {})[c[0]]);
     st.rows = a.rows; st.art = a; st.score = articleScore(data.rows || {}); st.at = data.updated_at; st.sort = null;
     st.copied = new Date(st.at).toLocaleString([], {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
     if (st.rows.length < 2) { $("wrap").innerHTML = '<div class="msg">No live exchanges yet, so no articles changed.</div>'; $("count").textContent = ""; return; }
@@ -327,7 +350,7 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     if (!st.sort && iFirst >= 0) list.sort((a, b) => String(b.r[iFirst] || b.r[iAdd] || "").localeCompare(String(a.r[iFirst] || a.r[iAdd] || "")));
     if (st.sort) { const [c, d] = st.sort; list.sort((a, b) => { const x = String(txt(a.r[c]) ?? ""), y = String(txt(b.r[c]) ?? ""), nx = parseFloat(x), ny = parseFloat(y);
       return (!isNaN(nx) && !isNaN(ny) ? nx - ny : x.localeCompare(y)) * d; }); }
-    const WCOL = {"Blog we sent": 320, "Blog accepted": 280, "Published": 320};
+    const WCOL = {"Our article": 190, "Partners added": 105, "Partner": 130, "Blurb on their page (about us)": 360, "Blurb on our page (about them)": 360, "Blog we sent": 320, "Blog accepted": 280, "Published": 320};
     const w = head.map(h => WCOL[h] || (WIDE.test(h) ? 260 : MID.test(h) ? 160 : 120));
     const cell = (v, ci) => { v = v ?? "";
       if (typeof v === "object") return `<td class="${ci === 0 ? "c0" : ""}" data-c="${ci}" title="${esc(v.t)}">${v.h}</td>`;   // rich cell: html built from escaped parts
@@ -346,7 +369,7 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     document.querySelectorAll("[data-sort]").forEach(th => th.onclick = () => { const c = +th.dataset.sort; st.sort = st.sort && st.sort[0] === c ? (st.sort[1] > 0 ? [c, -1] : null) : [c, 1]; render(); });
     $("wrap").querySelector("tbody").onclick = e => { const td = e.target.closest("td[data-c]"); if (!td || e.target.tagName === "A") return;
       document.querySelectorAll("td.sel").forEach(x => x.classList.remove("sel")); td.classList.add("sel");
-      const rn = td.parentElement.firstElementChild.textContent; $("cell").innerHTML = `<b>${col(+td.dataset.c)}${rn} · ${esc(head[+td.dataset.c])}</b>${esc(td.title)}`; };
+      const rn = td.parentElement.firstElementChild.textContent; $("cell").classList.toggle("long", td.title.length > 260); $("cell").innerHTML = `<b>${col(+td.dataset.c)}${rn} · ${esc(head[+td.dataset.c])}</b>${esc(td.title)}`; };
   }
   $("q").oninput = e => { st.q = e.target.value;
     if (st.view === "prompts") { if (window.TrackerPV) TrackerPV.filter(st.q); } else if (st.rows && document.querySelector("#wrap table.g")) render(); };
