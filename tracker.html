@@ -5,7 +5,9 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Roboto:wght@400;500&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="auth.js"></script>
-<script src="shell.js?v=4.6"></script>
+<script src="shell.js?v=4.7"></script>
+<script src="tracker-pv.js?v=3"></script>
+<link rel="stylesheet" href="tracker-pv.css?v=3">
 <style>
 /* Shell matches the desk (dark sidebar); the sheet itself mirrors Google Sheets. */
 :root{--ground:#080808;--rail:#111;--line-soft:#1f1f1f;--raised:#141414;--text:#fff;--text2:#ababab;--text3:#757575;--sky:#449afb;
@@ -23,7 +25,7 @@ a{color:var(--sky);text-decoration:none}
 .side-foot a{color:var(--text3)}
 
 /* Google Sheets look */
-.sheet{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;background:#fff;color:var(--g-text);font-family:Roboto,Arial,sans-serif;color-scheme:light}
+.sheet{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;min-height:0;background:#fff;color:var(--g-text);font-family:Roboto,Arial,sans-serif;color-scheme:light}
 .title{display:flex;align-items:center;gap:12px;padding:10px 16px 6px}
 .ico{width:24px;height:30px;border-radius:3px;background:#0f9d58;position:relative;flex:none}
 .ico::after{content:"";position:absolute;left:5px;right:5px;top:9px;bottom:6px;border:2px solid #fff;border-radius:1px;background:linear-gradient(#fff 0 0) 50%/2px 100% no-repeat,linear-gradient(#fff 0 0) 50%/100% 2px no-repeat}
@@ -64,28 +66,35 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
 .g tr.st-live td{background:#e6f4ea}.g tr.st-acc td{background:#fef7e0}.g tr.st-rep td{background:#f3eefc}
 .g tr.st-live td.c0{box-shadow:inset 4px 0 0 #188038,2px 0 0 #c4c7c5}.g tr.st-acc td.c0{box-shadow:inset 4px 0 0 #f9ab00,2px 0 0 #c4c7c5}.g tr.st-rep td.c0{box-shadow:inset 4px 0 0 #8e6fd8,2px 0 0 #c4c7c5}
 .chip .n{opacity:.65;margin-left:4px}
-.pgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));padding:14px 16px}
-.pc{border:1px solid #dadce0;border-radius:10px;height:320px;display:flex;flex-direction:column;padding:12px;background:#fff}
-.pc .q{font-weight:500;font-size:14px}.pc .meta{font-size:12px;color:#5f6368;margin:4px 0 8px}
-.pc .urls{overflow:auto;flex:1;display:grid;gap:6px;align-content:start}
-.pu{display:grid;grid-template-columns:20px minmax(0,1fr);gap:2px 8px;font-size:12px;border:1px solid #eceff1;border-radius:8px;padding:6px 8px}
-.pu .n{color:#80868b;grid-row:span 2}.pu a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
-.pu .x{color:#5f6368}.pu.ours{border-color:#0b57d0;background:#f0f5ff}
-.tag{font-size:11px;padding:1px 6px;border-radius:9px;margin-left:4px}.t-live{background:#e6f4ea;color:#188038}.t-acc{background:#fef7e0;color:#b06000}.t-rep{background:#f3eefc;color:#6b4fbb}.t-out{background:#e8f0fe;color:#0b57d0}.t-no{background:#f1f3f4;color:#5f6368}
+/* view tabs: Tracker | Articles | Prompt visibility (always on top; ?v= in the URL) */
+.vtabs{display:flex;align-items:flex-end;gap:2px;padding:6px 16px 0;border-bottom:1px solid var(--g-head-b);background:#fff;min-width:0}
+.vtab{padding:8px 14px 7px;font:500 13.5px Roboto,Arial,sans-serif;color:#444746;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;white-space:nowrap}
+.vtab:hover{background:#f1f3f4;color:#1f1f1f}
+.vtab[aria-current="page"]{color:#0b57d0;border-bottom-color:#0b57d0}
+.vtab:focus-visible{outline:2px solid #0b57d0;outline-offset:-2px}
+.vt-who{margin-left:auto;padding:0 2px 9px 12px;font-size:12.5px;color:#5f6368;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet.prompts .cellwrap{display:none}
+/* Articles: the three swap columns (Blog we sent / Blog accepted / Published) */
+.g .mut{color:#80868b}.g .ok{color:#188038;font-weight:500}.g .warn{color:#b06000;font-weight:500}.g .hit{font-weight:700}
+.g tr.agreed td{background:#fffbeb}
 @media (max-width:860px){.shell{grid-template-columns:1fr}.side{display:none}body{overflow:auto}.search{min-width:0;flex:1}.search input{width:100%}}
 </style></head><body>
 <div class="shell">
   <nav class="sb" id="sb" aria-label="Views"></nav>
   <section class="sheet" aria-label="Outreach Tracker">
+    <nav class="vtabs" id="vtabs" aria-label="Tracker views">
+      <a class="vtab" data-v="tracker" href="?v=tracker" title="Every company in the outreach tracker">Tracker</a>
+      <a class="vtab" data-v="articles" href="?v=articles" title="Our articles changed for link exchanges, from the pitch to both pages live">Articles</a>
+      <a class="vtab" data-v="prompts" href="?v=prompts" title="Which URLs the AI answers cite for our priority prompts">Prompt visibility</a>
+      <span class="vt-who" id="vtWho"></span>
+    </nav>
     <div class="bar">
       <label class="search"><span aria-hidden="true">⌕</span><input id="q" type="search" placeholder="Search this sheet" aria-label="Search this sheet"></label>
-      <button class="chip view" id="artBtn" aria-pressed="false" title="Our articles changed for link exchanges">Articles</button>
-      <button class="chip view" id="pvBtn" aria-pressed="false" title="Which URLs the AI answers cite for our priority prompts">Prompt visibility</button>
       <span id="stchips"></span>
       <span class="count" id="count"></span>
     </div>
     <div class="grid-wrap" id="wrap"><div class="msg">Loading the tracker…</div></div>
-    <div>
+    <div class="cellwrap">
       <div class="cellbox" id="cell"><b>Cell</b>Click a cell to see its full text.</div>
     </div>
   </section>
@@ -99,8 +108,12 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const col = n => { let s = ""; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
   const WIDE = /url|people|notes|reason|offers|article|partner page|what we added/i, MID = /domain|parent|sequence|status|category|source|batch/i;
-  const st = {client: new URLSearchParams(location.search).get("c") || "easywebinar", rows: null, at: "", sort: null, f: {}, q: "",
-    score: null, view: ({articles: "articles", prompts: "prompts"})[new URLSearchParams(location.search).get("v")] || "tracker", stage: "All"};
+  // client (?c=) and view (?v=) live in the URL; switching views adds a history entry so Back returns to the last view
+  const VIEWS = {tracker: "Tracker", articles: "Articles", prompts: "Prompt visibility"};
+  const fromUrl = () => { const u = new URLSearchParams(location.search); return {client: u.get("c") || "easywebinar", view: VIEWS[u.get("v")] ? u.get("v") : "tracker"}; };
+  const st = {...fromUrl(), rows: null, at: "", sort: null, f: {}, q: "", score: null, stage: "All", tok: 0, art: null};
+  const urlFor = (v = st.view, c = st.client) => "?c=" + encodeURIComponent(c) + (v !== "tracker" ? "&v=" + v : "");
+  const txt = v => v && typeof v === "object" ? v.t : v;   // a cell is a string, or {t: text, h: html} for the rich Articles cells
   const STAGES = ["Outreached", "Replied", "Accepted", "Article live", "Not sent"];
   const STCLS = {"Article live": "live", "Accepted": "acc", "Replied": "rep", "Outreached": "out", "Not sent": "no"};
   const FIRST = ["Domain", "Client", "Stage", "Reply outcome", "Channel", "Follow-ups", "First emailed", "Last emailed", "DR", "URL citations", "Brand mentions"];
@@ -112,27 +125,81 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
   const sideOf = (chk, w) => { const v = (chk || {})[w]; if (v === "ok") return "live"; if (v === "unreachable") return chk[w + "_ok_at"] ? "live_unconfirmed" : "blocked";
     return v == null || v === "" || v === "-" ? "unchecked" : v === "mentioned" ? "mention" : "missing"; };
   const isLive = s => s === "live" || s === "live_unconfirmed";
-  // Articles: one row per page pair, grouped by OUR article (the page on the client's site that now lists the partner)
-  function articleRows(site) {
-    const pairs = [];
+  const host = u => String(u || "").toLowerCase().trim().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
+  const normU = u => String(u || "").toLowerCase().trim().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[?#]/)[0].replace(/\/+$/, "");
+  const urls = s => String(s || "").split(/\n+/).map(u => u.trim()).filter(Boolean);
+  const safeU = u => /^https?:\/\//i.test(u) ? u : "";
+  const slugOf = u => { const s = normU(u), i = s.lastIndexOf("/"); return i < 0 ? s : s.slice(i + 1) || s; };
+  const link = (u, label, cls = "") => safeU(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(u)}"${cls ? ` class="${cls}"` : ""}>${esc(label)}</a>` : esc(label);
+  const dayMon = d => { if (!d) return ""; const t = new Date(d + "T00:00:00"); return isNaN(t) ? d : t.toLocaleDateString([], {day: "numeric", month: "short"}); };
+  // tracker rows by domain: what we pitched (our 3 offers), what they chose, stage + reply outcome
+  function trackerBy(trk) {
+    const by = {}; if (!trk || trk.length < 2) return by;
+    const h = trk[0], ix = k => h.indexOf(k), iP = ix("Proposed URLs (our 3 offers)"), iC = ix("URL they chose"), iS = ix("Stage"), iO = ix("Reply outcome");
+    for (const r of trk.slice(1)) { const d = host(r[0]); if (d) by[d] = {domain: r[0], offers: iP >= 0 ? urls(r[iP]) : [], chose: iC >= 0 ? urls(r[iC]) : [], stage: iS >= 0 ? r[iS] || "" : "", outcome: iO >= 0 ? r[iO] || "" : ""}; }
+    return by;
+  }
+  const findT = (by, d) => { let x = d; while (x && x.includes(".")) { if (by[x]) return by[x]; x = x.slice(x.indexOf(".") + 1); } return null; };
+  // Blog we sent = the tracker's "Proposed URLs (our 3 offers)"; the one that was published on our side is marked ✓
+  function sentCell(t, our, partner) {
+    if (!t) return {t: `– (${partner} is not in the tracker)`, h: '<span class="mut">–</span>'};
+    if (!t.offers.length) return {t: "– (no offers stored in the tracker for " + partner + ")", h: '<span class="mut">–</span>'};
+    const hit = u => our && normU(u) === normU(our);
+    return {t: `${t.offers.length} offered:\n` + t.offers.map(u => (hit(u) ? "✓ " : "") + u).join("\n"),
+      h: `<span class="mut">${t.offers.length} offered:</span> ` + t.offers.map(u => (hit(u) ? '<span class="ok">✓</span>' : "") + link(u, slugOf(u), hit(u) ? "hit" : "")).join('<span class="mut"> · </span>')};
+  }
+  // Blog accepted = the tracker's "URL they chose"; when that is empty, the page the exchange lists them on (marked as such)
+  function acceptedCell(t, our) {
+    const offered = u => !t || !t.offers.length || t.offers.some(o => normU(o) === normU(u));
+    const notOffer = list => list.some(u => !offered(u)) ? ' <span class="warn" title="Not one of the articles we offered">· not one of our offers</span>' : "";
+    if (t && t.chose.length) return {t: "Chosen (tracker): " + t.chose.join("\n") + (t.chose.some(u => !offered(u)) ? "\nNot one of our offers" : ""),
+      h: t.chose.map(u => link(u, slugOf(u))).join('<span class="mut"> · </span>') + notOffer(t.chose)};
+    if (our) return {t: "Not recorded as chosen in the tracker. The exchange lists them on: " + our + (offered(our) ? "" : "\nNot one of our offers"),
+      h: link(our, slugOf(our)) + ' <span class="mut" title="Not recorded as chosen in the tracker; this is the page the exchange lists them on">· from the exchange</span>' + notOffer([our])};
+    return {t: "– (not recorded)", h: '<span class="mut">–</span>'};
+  }
+  // Published = their page (links us) and our page (lists them): status from the daily page check, the date each side went live, links
+  function publishedCell(p) {
+    const side = (lbl, name, url, s, d) => { if (!url) return {t: `${name}: not added yet`, h: `${esc(lbl)} <span class="mut">not added yet</span>`};
+      const cls = isLive(s) ? "ok" : s === "unchecked" || !s ? "mut" : "warn", word = SIDE_T[s] || "Not checked";
+      return {t: `${name}: ${word}${d ? " · published " + fmtD(d) : " · publish date not recorded"} · ${url}`, h: `${link(url, lbl)} <span class="${cls}">${esc(word)}</span>${d ? " " + esc(dayMon(d)) : ""}`}; };
+    // a row with one partner page for two of our pages: that page serves both pairs
+    const a = side("Theirs", "Their page (links us)", p.their || p.theirAll, p.ts, p.their_date), b = side("Ours", "Our page (lists them)", p.our || p.ourAll, p.os, p.our_date);
+    return {t: a.t + "\n" + b.t + (p.checked ? "\nChecked " + fmtD(p.checked) : ""), h: a.h + '<span class="mut"> · </span>' + b.h};
+  }
+  // Articles: one row per page pair, grouped by OUR article (the page on the client's site that now lists the partner).
+  // xrows (desk_state "exchanges") add the dates each side went live; trk (the tracker tab) adds what we pitched and what they chose.
+  function articleRows(site, xrows, trk) {
+    const pairs = [], tby = trackerBy(trk), xk = x => [x.partner, x.their_url, x.our_url].join("\u0001");
+    const dates = {}, byPartner = {};
+    for (const x of xrows || []) { dates[xk(x)] = x; (byPartner[x.partner] = byPartner[x.partner] || []).push(x); }
     for (const x of site.exchanges || []) {
-      const t = String(x.their_url || "").split(/\n+/).map(u => u.trim()).filter(Boolean), o = String(x.our_url || "").split(/\n+/).map(u => u.trim()).filter(Boolean);
-      const n = Math.max(1, t.length, o.length);
+      const t = urls(x.their_url), o = urls(x.our_url), n = Math.max(1, t.length, o.length);
       const ts = x.check ? sideOf(x.check, "their") : "", os = x.check ? sideOf(x.check, "our") : "";
-      for (let i = 0; i < n; i++) pairs.push({our: o[i] || "", their: t[i] || "", partner: x.partner, live: x.live || "", month: x.month || "", origin: x.origin || "",
-        ts, os, checked: x.check && x.check.at ? String(x.check.at).slice(0, 10) : ""});
+      const dx = dates[xk(x)] || ((byPartner[x.partner] || []).length === 1 ? byPartner[x.partner][0] : {});
+      for (let i = 0; i < n; i++) pairs.push({our: o[i] || "", their: t[i] || "", ourAll: o.length === 1 ? o[0] : "", theirAll: t.length === 1 ? t[0] : "",
+        partner: x.partner, live: x.live || "", month: x.month || "", origin: x.origin || "",
+        ts, os, checked: x.check && x.check.at ? String(x.check.at).slice(0, 10) : "", their_date: dx.their_date || "", our_date: dx.our_date || ""});
     }
     const by = {};
     for (const p of pairs) (by[p.our || "(not added on our side yet)"] = by[p.our || "(not added on our side yet)"] || []).push(p);
-    const head = ["Our article", "Partners added", "Partner", "What we added", "Partner page (lists us)", "Their side", "Our side", "Both live", "Live since", "Led by", "Checked"];
+    const head = ["Our article", "Partners added", "Partner", "Blog we sent", "Blog accepted", "Published", "What we added", "Partner page (lists us)", "Their side", "Our side", "Both live", "Live since", "Led by", "Checked"];
     const rows = [];
     Object.entries(by).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).forEach(([our, list]) => {
       list.sort((a, b) => (b.live || "").localeCompare(a.live || ""));
       const added = p => our.startsWith("(") ? "" : p.os === "mention" ? "Named " + p.partner + ", no link yet" : p.os === "missing" ? "Link to " + p.partner + " not found on the page" : "Listed " + p.partner + " with a link";
-      list.forEach((p, i) => rows.push([our, i ? "" : String(list.length), p.partner, added(p),
-        p.their, SIDE_T[p.ts] || "", SIDE_T[p.os] || "", p.ts ? (isLive(p.ts) && isLive(p.os) ? "Yes" : "No") : "", p.live ? fmtD(p.live) : (p.month || "Earlier"), LED[p.origin] || "", p.checked]));
+      list.forEach((p, i) => { const t = findT(tby, host(p.partner));
+        rows.push([our, i ? "" : String(list.length), p.partner, sentCell(t, p.our, p.partner), acceptedCell(t, p.our), publishedCell(p), added(p),
+          p.their, SIDE_T[p.ts] || "", SIDE_T[p.os] || "", p.ts ? (isLive(p.ts) && isLive(p.os) ? "Yes" : "No") : "", p.live ? fmtD(p.live) : (p.month || "Earlier"), LED[p.origin] || "", p.checked]); });
     });
-    return [head, ...rows];
+    const meta = {articles: new Set(rows.map(r => r[0])).size, links: rows.length, agreed: 0};
+    // partners who agreed in the tracker but have no exchange row yet: the swap is accepted, nothing is published
+    const inEx = new Set(pairs.map(p => host(p.partner))), AG = "(agreed, not published yet)";
+    const agreed = Object.values(tby).filter(t => (t.stage === "Accepted" || /agreed/i.test(t.outcome)) && !inEx.has(host(t.domain)));
+    agreed.forEach((t, i) => rows.push([AG, i ? "" : String(agreed.length), t.domain, sentCell(t, "", t.domain), acceptedCell(t, ""),
+      {t: "Not published yet (no exchange row) · tracker: " + (t.outcome || t.stage), h: '<span class="mut">Not published yet</span>'}, "", "", "", "", "", "", "", ""]));
+    meta.agreed = agreed.length;
+    return {rows: [head, ...rows], meta, agreedLabel: AG};
   }
   // the scoring line: partner companies with their side live / our side live / both (the worker's exchange_split when present)
   function articleScore(site) {
@@ -144,22 +211,39 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
   }
   const cache = {};
 
+  // the view tabs: highlight the current one, keep each link pointing at this client
+  function paintTabs(c) {
+    document.querySelectorAll("#vtabs .vtab").forEach(a => { a.href = urlFor(a.dataset.v);
+      if (a.dataset.v === st.view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    $("vtWho").textContent = c[1] + " · " + VIEWS[st.view];
+    $("q").placeholder = st.view === "prompts" ? "Search prompts or tags" : "Search this sheet";
+  }
+  // the tracker tab of one client, downloaded once per page visit (the Tracker, Articles and Prompt views share it)
+  async function trackerRows(k) {
+    if (cache[k]) return cache[k].rows;
+    if (cache.trk && cache.trk[k]) return cache.trk[k];
+    const {data} = await SB.from("sheet_tabs").select("rows,updated_at").eq("tab", "tracker:" + k).maybeSingle();
+    if (data) cache[k] = data;
+    return data ? data.rows : null;
+  }
   async function load() {  // the client is picked in the left sidebar
+    const tok = ++st.tok;
     const all = !CLIENTS.some(x => x[0] === st.client) && st.client !== "fundwell";
     const c = CLIENTS.find(x => x[0] === st.client) || ["all", "All clients", ""];
     document.querySelector(".sheet").classList.toggle("articles", st.view === "articles");
     document.querySelector(".sheet").classList.toggle("prompts", st.view === "prompts");
-    $("artBtn").setAttribute("aria-pressed", st.view === "articles");
-    $("pvBtn").setAttribute("aria-pressed", st.view === "prompts");
+    paintTabs(c);
     if (st.client === "fundwell") { $("wrap").innerHTML = '<div class="msg">Fundwell has no outreach data yet.</div>'; $("count").textContent = ""; return; }
-    if (st.view === "prompts") return loadPrompts(c, all);
-    if (st.view === "articles") return all ? ($("wrap").innerHTML = '<div class="msg">Pick a client in the sidebar to see its articles.</div>') : loadArticles(c);
-    if (all) return loadAll();
+    if (st.view === "prompts") return loadPrompts(c, all, tok);
+    if (st.view === "articles") { if (!all) return loadArticles(c, tok); $("stchips").innerHTML = ""; $("count").textContent = "";
+      $("wrap").innerHTML = '<div class="msg">Pick a client in the sidebar to see its articles.</div>'; return; }
+    if (all) return loadAll(tok);
     document.title = `${c[1]} · Outreach Tracker · Outreach Desk`;
     if (!cache[c[0]]) {
       $("wrap").innerHTML = '<div class="msg">Loading the tracker…</div>';
       await window.whenAuthed;
       const {data, error} = await SB.from("sheet_tabs").select("rows,updated_at").eq("tab", "tracker:" + c[0]).maybeSingle();
+      if (tok !== st.tok) return;
       if (error || !data) { $("wrap").innerHTML = `<div class="msg">${error ? esc(error.message) : c[2] ? "No tracker copied for this client yet." : esc(c[1]) + "'s sheet has no Outreach Tracker tab."}</div>`; $("count").textContent = ""; return; }
       cache[c[0]] = data;
     }
@@ -168,12 +252,13 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     const up = $("updated"); if (up) up.textContent = "Copied " + st.copied;
     render();
   }
-  async function loadAll() {   // Home: every client's tracker in one sheet, with a Client column
+  async function loadAll(tok) {   // Home: every client's tracker in one sheet, with a Client column
     document.title = "All clients · Outreach Tracker · Outreach Desk";
     if (!cache.all) {
       $("wrap").innerHTML = '<div class="msg">Loading every tracker…</div>';
       await window.whenAuthed;
       const {data, error} = await SB.from("sheet_tabs").select("tab,rows,updated_at").in("tab", CLIENTS.map(c => "tracker:" + c[0]));
+      if (tok !== st.tok) return;
       if (error || !data) { $("wrap").innerHTML = `<div class="msg">${esc(error ? error.message : "No trackers yet.")}</div>`; return; }
       const cols = [...new Set(data.flatMap(d => d.rows[0] || []))], head = ["Client", ...cols], rows = [head];
       for (const d of data) { const h = d.rows[0] || [], name = (CLIENTS.find(c => "tracker:" + c[0] === d.tab) || [])[1] || d.tab;
@@ -185,43 +270,41 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     st.copied = new Date(st.at).toLocaleString([], {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
     render();
   }
-  async function loadPrompts(c, all) {   // Prompt visibility: one fixed card per priority prompt, its cited URLs scroll inside
+  // Prompt visibility (drawn by tracker-pv.js): prompts from MaxVisibility ("prompts:<client>"), each cited URL's outreach status
+  // from the tracker rows + the link-exchange rows. Re-read every time the view opens.
+  async function loadPrompts(c, all, tok) {
     document.title = `${c[1]} · Prompt visibility · Outreach Desk`;
+    $("stchips").innerHTML = "";
     $("wrap").innerHTML = '<div class="msg">Loading prompt visibility…</div>';
     await window.whenAuthed;
     const keys = all ? CLIENTS.map(x => x[0]) : [c[0]];
-    const [{data: pv}, {data: tk}] = await Promise.all([SB.from("sheet_tabs").select("tab,rows,updated_at").in("tab", keys.map(k => "prompts:" + k)),
-      cache.trk && keys.every(k => cache.trk[k]) ? {data: null} : SB.from("sheet_tabs").select("tab,rows").in("tab", keys.map(k => "tracker:" + k))]);
-    cache.trk = cache.trk || {}; for (const d of tk || []) cache.trk[d.tab.slice(8)] = d.rows;
-    const host = u => String(u || "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
-    const cards = [];
-    for (const d of pv || []) {
-      const k = d.tab.slice(8), rows = cache.trk[k] || [[]], h = rows[0], iS = h.indexOf("Stage"), iD = h.indexOf("DR");
-      const by = {}; for (const r of rows.slice(1)) by[host(r[0])] = {stage: r[iS] || "", dr: iD >= 0 ? r[iD] : ""};
-      const own = (CLIENTS.find(x => x[0] === k) || [])[1] || k;
-      for (const p of d.rows.prompts || []) cards.push({p, own, by, k});
-    }
-    if (!cards.length) { $("wrap").innerHTML = '<div class="msg">No priority prompts loaded for this client yet. They come from MaxVisibility.</div>'; $("count").textContent = ""; return; }
-    const pct = v => v == null || v === "" ? "–" : (v <= 1 ? Math.round(v * 100) : Math.round(v)) + "%";
-    $("wrap").innerHTML = `<div class="pgrid">${cards.map(({p, own, by}) => `<div class="pc"><div class="q">“${esc(p.prompt)}”</div>
-      <div class="meta">${all ? esc(own) + " · " : ""}visibility ${pct(p.visibility)} · ${(p.urls || []).length} URLs cited</div>
-      <div class="urls">${(p.urls || []).map((u, i) => { const d = host(u.domain || u.url), t = by[d] || {}, ours = u.ours;
-        const s = ours ? "Ours" : t.stage || "Not in tracker", cls = ours ? "live" : STCLS[t.stage] || "no";
-        return `<div class="pu${ours ? " ours" : ""}"><span class="n">${i + 1}</span><a href="${esc(u.url)}" target="_blank" rel="noopener" title="${esc(u.url)}">${esc(u.url.replace(/^https?:\/\/(www\.)?/, ""))}</a>
-          <span class="x">DR ${esc(t.dr || "–")} · cited ${esc(u.citations ?? "–")}×${u.brand_mentioned === true ? " · mentions us" : ""}<span class="tag t-${cls}">${esc(s)}</span></span></div>`; }).join("")}</div></div>`).join("")}</div>`;
-    $("count").textContent = `${cards.length} prompts · updated ${new Date((pv || [])[0].updated_at).toLocaleDateString([], {day: "numeric", month: "short"})}`;
+    const {data: pv, error} = await SB.from("sheet_tabs").select("tab,rows,updated_at").in("tab", keys.map(k => "prompts:" + k));
+    if (tok !== st.tok) return;
+    const tabs = (pv || []).filter(d => d.rows && (d.rows.prompts || []).length);
+    if (error || !tabs.length) { $("wrap").innerHTML = `<div class="msg">${error ? esc(error.message) : "No priority prompts loaded for this client yet. They come from MaxVisibility."}</div>`; $("count").textContent = ""; return; }
+    const ks = tabs.map(d => d.tab.slice(8));   // only the clients that have prompts need their tracker + exchanges
+    const [ex, ...tr] = await Promise.all([SB.from("desk_state").select("value").eq("key", "exchanges").maybeSingle(), ...ks.map(k => trackerRows(k))]);
+    if (tok !== st.tok) return;
+    const exAll = ((ex.data || {}).value || {}).clients || {}, trk = {}, exr = {};
+    ks.forEach((k, i) => { trk[k] = tr[i]; exr[k] = exAll[k] || []; });
+    const model = TrackerPV.build(tabs, trk, exr, Object.fromEntries(CLIENTS.map(x => [x[0], x[1]])));
+    TrackerPV.mount($("wrap"), model, {all, q: st.q});
+    const m = model.meta[0] || {}, d = v => v ? new Date(String(v).length <= 10 ? v + "T00:00:00" : v).toLocaleDateString([], {day: "numeric", month: "short"}) : "–";
+    $("count").textContent = `${model.cards.length} prompts` + (model.meta.length === 1 ? ` · metrics ${d(m.at || m.updated)} · cited URLs ${d(m.urlsAt || m.updated)}` : "");
   }
-  async function loadArticles(c) {
+  // Articles: re-read on every open (site tab + the exchange dates); the tracker tab is shared with the Tracker view
+  async function loadArticles(c, tok) {
     document.title = `${c[1]} · Articles · Outreach Desk`;
-    const key = "art:" + c[0];
-    if (!cache[key]) {
-      $("wrap").innerHTML = '<div class="msg">Loading the articles…</div>';
-      await window.whenAuthed;
-      const {data, error} = await SB.from("sheet_tabs").select("rows,updated_at").eq("tab", "site:" + SLUG[c[0]]).maybeSingle();
-      if (error || !data) { $("wrap").innerHTML = `<div class="msg">${error ? esc(error.message) : "No exchange data for this client yet."}</div>`; $("count").textContent = ""; return; }
-      cache[key] = {rows: articleRows(data.rows || {}), score: articleScore(data.rows || {}), updated_at: data.updated_at};
-    }
-    st.rows = cache[key].rows; st.score = cache[key].score; st.at = cache[key].updated_at; st.sort = null;
+    $("stchips").innerHTML = "";
+    $("wrap").innerHTML = '<div class="msg">Loading the articles…</div>';
+    await window.whenAuthed;
+    const [{data, error}, ex, trk] = await Promise.all([SB.from("sheet_tabs").select("rows,updated_at").eq("tab", "site:" + SLUG[c[0]]).maybeSingle(),
+      SB.from("desk_state").select("value").eq("key", "exchanges").maybeSingle(), trackerRows(c[0])]);
+    if (tok !== st.tok) return;
+    if (error || !data) { $("wrap").innerHTML = `<div class="msg">${error ? esc(error.message) : "No exchange data for this client yet."}</div>`; $("count").textContent = ""; return; }
+    const xrows = ((((ex || {}).data || {}).value || {}).clients || {})[c[0]];
+    const a = articleRows(data.rows || {}, xrows, trk);
+    st.rows = a.rows; st.art = a; st.score = articleScore(data.rows || {}); st.at = data.updated_at; st.sort = null;
     st.copied = new Date(st.at).toLocaleString([], {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
     if (st.rows.length < 2) { $("wrap").innerHTML = '<div class="msg">No live exchanges yet, so no articles changed.</div>'; $("count").textContent = ""; return; }
     render();
@@ -234,7 +317,7 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     const iStage = head.indexOf("Stage"), iFirst = head.indexOf("First emailed"), iAdd = head.indexOf("Date added");
     let list = body.map((r, i) => ({r, n: i + 2}));
     const q = st.q.toLowerCase();
-    if (q) list = list.filter(x => x.r.join(" ").toLowerCase().includes(q));
+    if (q) list = list.filter(x => x.r.map(txt).join(" ").toLowerCase().includes(q));
     if (iStage >= 0 && st.view !== "articles") {
       const cnt = {}; for (const x of list) cnt[x.r[iStage]] = (cnt[x.r[iStage]] || 0) + 1;
       $("stchips").innerHTML = ["All", ...STAGES].map(s => `<button class="chip" data-st="${s}" aria-pressed="${st.stage === s}">${s}<span class="n">${s === "All" ? list.length : cnt[s] || 0}</span></button>`).join(" ");
@@ -242,30 +325,40 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
       if (st.stage !== "All") list = list.filter(x => x.r[iStage] === st.stage);
     } else $("stchips").innerHTML = "";
     if (!st.sort && iFirst >= 0) list.sort((a, b) => String(b.r[iFirst] || b.r[iAdd] || "").localeCompare(String(a.r[iFirst] || a.r[iAdd] || "")));
-    if (st.sort) { const [c, d] = st.sort; list.sort((a, b) => { const x = a.r[c] || "", y = b.r[c] || "", nx = parseFloat(x), ny = parseFloat(y);
+    if (st.sort) { const [c, d] = st.sort; list.sort((a, b) => { const x = String(txt(a.r[c]) ?? ""), y = String(txt(b.r[c]) ?? ""), nx = parseFloat(x), ny = parseFloat(y);
       return (!isNaN(nx) && !isNaN(ny) ? nx - ny : x.localeCompare(y)) * d; }); }
-    const w = head.map(h => WIDE.test(h) ? 260 : MID.test(h) ? 160 : 120);
-    const cell = (v, ci) => { v = v ?? ""; const s = String(v);
+    const WCOL = {"Blog we sent": 320, "Blog accepted": 280, "Published": 320};
+    const w = head.map(h => WCOL[h] || (WIDE.test(h) ? 260 : MID.test(h) ? 160 : 120));
+    const cell = (v, ci) => { v = v ?? "";
+      if (typeof v === "object") return `<td class="${ci === 0 ? "c0" : ""}" data-c="${ci}" title="${esc(v.t)}">${v.h}</td>`;   // rich cell: html built from escaped parts
+      const s = String(v);
       const html = /^https?:\/\//.test(s) && !/\s/.test(s) ? `<a href="${esc(s)}" target="_blank" rel="noopener">${esc(s)}</a>` : (/^yes$/i.test(s) ? `<span class="yes">${esc(s)}</span>` : esc(s));
       return `<td class="${ci === 0 ? "c0" : ""}" data-c="${ci}" title="${esc(s)}">${html}</td>`; };
+    const rowCls = r => iStage >= 0 ? "st-" + (STCLS[r[iStage]] || "") : st.view === "articles" && st.art && r[0] === st.art.agreedLabel ? "agreed" : "";
     $("wrap").innerHTML = `<table class="g" style="width:${46 + w.reduce((a, b) => a + b, 0)}px"><colgroup><col style="width:46px">${w.map(x => `<col style="width:${x}px">`).join("")}</colgroup>
       <thead><tr><th class="rn"></th>${head.map((h, i) => `<th class="${i === 0 ? "c0" : ""}">${col(i)}</th>`).join("")}</tr>
       <tr class="hdr"><th class="rn">1</th>${head.map((h, i) => `<th class="${i === 0 ? "c0" : ""}" data-sort="${i}" title="Sort by ${esc(h)}">${esc(h)}${st.sort && st.sort[0] === i ? (st.sort[1] > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
-      <tbody>${list.map(x => `<tr class="${iStage >= 0 ? "st-" + (STCLS[x.r[iStage]] || "") : ""}"><td class="rn">${x.n}</td>${head.map((_, ci) => cell(x.r[ci], ci)).join("")}</tr>`).join("")}</tbody></table>`;
-    $("count").textContent = st.view === "articles"
-      ? `${new Set(body.map(r => r[0])).size} articles · ${body.length} partner links` + (st.score ? ` · partners: their side live ${st.score.their} · our side live ${st.score.ours} · both live ${st.score.both} of ${st.score.partners}` : "") + (st.copied ? " · updated " + st.copied : "")
+      <tbody>${list.map(x => `<tr class="${rowCls(x.r)}"><td class="rn">${x.n}</td>${head.map((_, ci) => cell(x.r[ci], ci)).join("")}</tr>`).join("")}</tbody></table>`;
+    const am = st.art && st.art.meta;
+    $("count").textContent = st.view === "articles" && am
+      ? `${am.articles} articles · ${am.links} partner links` + (am.agreed ? ` · ${am.agreed} agreed, not published yet` : "") + (st.score ? ` · partners: their side live ${st.score.their} · our side live ${st.score.ours} · both live ${st.score.both} of ${st.score.partners}` : "") + (st.copied ? " · updated " + st.copied : "")
       : `${list.length} of ${body.length} rows${st.copied ? " · copied " + st.copied : ""}`;
     document.querySelectorAll("[data-sort]").forEach(th => th.onclick = () => { const c = +th.dataset.sort; st.sort = st.sort && st.sort[0] === c ? (st.sort[1] > 0 ? [c, -1] : null) : [c, 1]; render(); });
     $("wrap").querySelector("tbody").onclick = e => { const td = e.target.closest("td[data-c]"); if (!td || e.target.tagName === "A") return;
       document.querySelectorAll("td.sel").forEach(x => x.classList.remove("sel")); td.classList.add("sel");
       const rn = td.parentElement.firstElementChild.textContent; $("cell").innerHTML = `<b>${col(+td.dataset.c)}${rn} · ${esc(head[+td.dataset.c])}</b>${esc(td.title)}`; };
   }
-  $("q").oninput = e => { st.q = e.target.value; render(); };
-  const setView = v => { st.view = st.view === v ? "tracker" : v; st.sort = null;
-    history.replaceState(null, "", "?c=" + st.client + (st.view !== "tracker" ? "&v=" + st.view : "")); load(); };
-  $("artBtn").onclick = () => setView("articles");
-  $("pvBtn").onclick = () => setView("prompts");
-  Shell.mount("tracker", st.client, k => { st.client = k; load(); });
+  $("q").oninput = e => { st.q = e.target.value;
+    if (st.view === "prompts") { if (window.TrackerPV) TrackerPV.filter(st.q); } else if (st.rows && document.querySelector("#wrap table.g")) render(); };
+  // view tabs: a new history entry per switch, so the browser's Back button returns to the previous view
+  document.querySelectorAll("#vtabs .vtab").forEach(a => a.onclick = e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0) return;   // new tab / window: let the link open normally
+    e.preventDefault(); const v = a.dataset.v; if (v === st.view) return;
+    st.view = v; st.sort = null; st.rows = null; st.art = null; history.pushState({v, c: st.client}, "", urlFor()); load(); });
+  addEventListener("popstate", () => { const u = fromUrl(), cl = u.client !== st.client;
+    st.view = u.view; st.client = u.client; st.sort = null; st.rows = null; st.art = null; if (cl && Shell.setClient) Shell.setClient(st.client); load(); });
+  // client picked in the sidebar: the shell rewrites the URL to ?c=…; keep the current view in it
+  Shell.mount("tracker", st.client, k => { st.client = k; st.sort = null; st.rows = null; st.art = null; history.replaceState(null, "", urlFor()); load(); });
   load();
 })();
 </script>

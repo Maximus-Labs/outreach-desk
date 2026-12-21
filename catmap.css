@@ -1,4 +1,6 @@
-/* Cluster map (catmap.js): main line as a tree, side clusters below it, then the "not a cluster" bins. Colour = coverage. */
+/* Cluster map (catmap.js): the Category Map drawn like the sheet: one row per band (band label = column A), boxes in the
+   sheet's columns and colours (green = same line, yellow = adjacent, ★ = the client's category), lines for the flow.
+   The bar under each box = coverage. Then the "Not placed yet" bin and the key. */
 .cm-card{position:relative}
 .cm-bar{display:flex;align-items:center;gap:10px;min-width:0}
 .cm-ck{display:flex;align-items:center;gap:7px;flex:none;cursor:pointer;font:600 15px "Inter Tight",Inter,sans-serif;white-space:nowrap}
@@ -10,74 +12,99 @@
 .zoom{display:flex;flex:none;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
 .zoom button{all:unset;cursor:pointer;padding:5px 12px;font-size:14px;line-height:1.2;color:var(--t2)}.zoom button:hover{background:var(--raised);color:#fff}
 .zoom button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.cm-view{overflow-x:auto;min-width:0}
+.cm-view{overflow-x:auto;min-width:0;padding-bottom:4px}
 .cm-none{display:grid;gap:6px;place-content:center;text-align:center;padding:40px 16px;color:var(--t3);font-size:13px;border:1px dashed var(--line);border-radius:12px}
 .cm-none b{color:var(--t1);font-size:15px}
 
-/* main line: one column of boxes joined by connectors, a small arrow travelling down each */
-.cm-tree{display:flex;flex-direction:column;align-items:center;padding:4px 0}
-.cm-tree .cm-box{width:min(360px,100%)}
-.cm-link{position:relative;width:2px;height:30px;background:#333;flex:none}
-.cm-link i{position:absolute;left:50%;top:0;width:0;height:0;margin-left:-4px;border:4px solid transparent;border-top:5px solid var(--accent);animation:cm-flow 1.6s linear infinite}
-@keyframes cm-flow{from{top:-2px;opacity:0}20%{opacity:1}80%{opacity:1}to{top:24px;opacity:0}}
-@media (prefers-reduced-motion:reduce){.cm-link i{animation:none;top:22px}}
+/* the map: column A = band labels, then one column per sheet column; rows = bands, the gap between rows carries the lines */
+.cm-map{--cm-band:78px;--cm-col:138px;position:relative;display:grid;gap:40px 12px;align-items:start;padding:10px 8px 8px}
+.cm-bg{grid-column:1/-1;align-self:stretch;margin:-10px -8px;border-radius:12px;background:#ffffff05;box-shadow:inset 0 0 0 1px #ffffff09;position:relative;z-index:0}
+.cm-band{grid-column:1;position:relative;z-index:2;align-self:start;justify-self:start;max-width:100%;padding:5px 9px;border-radius:7px;background:#d9d9d9;color:#1b1b1b;
+  font:600 11.5px Inter,sans-serif;line-height:1.25;overflow-wrap:anywhere}
+.cm-wires{position:absolute;left:0;top:0;z-index:1;pointer-events:none;overflow:visible}
+.cm-wires path,.cm-wl path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.cm-wires .ln,.cm-wl .ln{stroke:#93d19e;stroke-opacity:.5;stroke-width:2}
+.cm-wires .adj,.cm-wl .adj{stroke:#e9cf74;stroke-opacity:.55;stroke-width:1.5;stroke-dasharray:5 5}
+.cm-wires .fl{stroke:#dff7e4;stroke-width:2;stroke-dasharray:2 14;animation:cm-flow 1.1s linear infinite}
+.cm-wires .ah{stroke:none}.cm-wires .ah.ln{fill:#93d19e;fill-opacity:.85}.cm-wires .ah.adj{fill:#e9cf74;fill-opacity:.75}
+.cm-wires .on{stroke-opacity:1;stroke-width:2.5}.cm-wires .ah.on{fill-opacity:1}
+@keyframes cm-flow{to{stroke-dashoffset:-16}}
+@media (prefers-reduced-motion:reduce){.cm-wires .fl{display:none}}
 
-.cm-sh{margin:22px 0 10px;font:500 11px "Geist Mono",monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--t3)}
-.cm-side{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+/* box: header in the sheet's colour, body with keywords (or the header text), coverage bar and counters */
+.cm-box{position:relative;z-index:2;display:grid;align-content:start;min-width:0;border-radius:10px;background:#111;border:1px solid #2b4532;cursor:pointer;overflow:hidden;transition:filter .12s}
+.cm-box.k-adj{border-color:#4a4122}
+.cm-box.k-star{border-color:#93d19e;box-shadow:0 0 0 1px #93d19e,0 0 26px #93d19e33}
+.cm-h{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:7px 10px;background:#d9ead2;color:#14301b}
+.k-adj .cm-h{background:#fff1cc;color:#3e3105}
+.k-star .cm-h{background:#93d19e;color:#062410}
+.cm-n{font:600 13px "Inter Tight",Inter,sans-serif;line-height:1.25;overflow-wrap:anywhere}
+.cm-k{flex:none;font:600 9.5px "Geist Mono",monospace;text-transform:uppercase;letter-spacing:.05em;opacity:.7;padding-top:3px}
+.cm-bd{display:grid;gap:7px;padding:8px 10px 10px;min-width:0}
+.cm-d{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:11.5px;line-height:1.35;color:var(--t2)}
+.cm-d li{overflow-wrap:anywhere}
+.cm-kw{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11.5px;color:var(--t2)}
+.cm-kw td{padding:3px 0;border-top:1px solid #ffffff0d;line-height:1.3;vertical-align:top;overflow-wrap:anywhere}
+.cm-kw td:last-child{width:38px;text-align:right;font-family:"Geist Mono",monospace;color:var(--t3)}
+.cm-more{margin:0;font-size:11px;color:var(--t3)}
+.cm-pb{height:4px;border-radius:9px;background:#ffffff14;overflow:hidden}.cm-pb i{display:block;height:100%;border-radius:9px;background:var(--accent)}
+.c-live .cm-pb i{background:var(--green)}.c-reached .cm-pb i{background:var(--yellow)}.c-none .cm-pb{background:#f26d6d55}
+/* counters: domains · reached · live */
+.cm-st{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:6px}
+.cm-st span{display:grid;min-width:0;font-size:10.5px;line-height:1.2;color:var(--t3);white-space:nowrap}
+.cm-st b{font:600 14px "Geist Mono",monospace;color:#fff}
+.c-live .cm-st .lv b{color:var(--green)}
+.cm-box:hover{filter:brightness(1.12)}
+.cm-box:focus-visible,.cm-box.open{outline:2px solid var(--accent);outline-offset:2px}
+.cm-box.hit{outline:2px solid var(--yellow);outline-offset:2px}
 
-/* box: colour = coverage (green live exchange, amber reached, red nobody reached) */
-.cm-box{position:relative;display:grid;gap:7px;padding:11px 12px 11px 15px;border-radius:12px;background:#121212;border:1px solid var(--line);cursor:pointer;min-width:0;overflow:hidden;
-  transition:border-color .12s}
-.cm-box::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:#2e2e2e}
-.cm-box.c-live{border-color:#1d4d35;background:#0c1a13}.cm-box.c-live::before{background:var(--green)}
-.cm-box.c-reached{border-color:#4d3f17;background:#17140a}.cm-box.c-reached::before{background:var(--yellow)}
-.cm-box.c-none{border-color:#4d1f1f;background:#180c0c}.cm-box.c-none::before{background:var(--red)}
-.cm-box:hover{filter:brightness(1.15)}.cm-box:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.cm-box.k-star{box-shadow:0 0 0 1px #6fdc98}
-.cm-box.open{box-shadow:0 0 0 2px var(--accent)}
-.cm-box.hit{box-shadow:0 0 0 2px var(--yellow)}
-.cm-h{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
-.cm-n{font:600 13.5px "Inter Tight",Inter,sans-serif;line-height:1.25;overflow-wrap:anywhere}
-.cm-k{flex:none;font:500 10px "Geist Mono",monospace;text-transform:uppercase;letter-spacing:.05em;color:var(--t3);padding-top:2px}
-.cm-pb{height:3px;border-radius:9px;background:#ffffff14;overflow:hidden}.cm-pb i{display:block;height:100%;background:var(--accent);border-radius:9px}
-.c-live .cm-pb i{background:var(--green)}.c-reached .cm-pb i{background:var(--yellow)}
-.cm-chips{display:flex;gap:4px;flex-wrap:wrap}
-.cm-chips span{font:500 11px "Geist Mono",monospace;color:var(--t2);background:#ffffff0d;border-radius:999px;padding:1px 7px;white-space:nowrap}
-.c-live .cm-chips .lv{color:var(--green)}
-.cm-kw{width:100%;border-collapse:collapse;font-size:11.5px;color:var(--t2)}
-.cm-kw td{padding:2px 0;border-top:1px solid #ffffff0d}.cm-kw td:last-child{text-align:right;font-family:"Geist Mono",monospace;color:var(--t3)}
+/* a table under the ★ (its sub-groups sit inside it, as in the sheet) */
+.cm-grp{position:relative;z-index:2;display:grid;gap:8px;padding:6px;border-radius:13px;background:#0b140e;border:1px solid #2b4532;min-width:0}
+.cm-subs{display:grid;gap:7px;padding-top:7px;border-top:1px dashed #2b4532}
 
-/* not-a-cluster bins */
-.cm-bins{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+/* not-a-cluster bin and the key */
+.cm-bins{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin-top:14px}
 .cm-bin{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:10px;
   background:#121212;box-shadow:inset 0 0 0 1px var(--line);font-size:13px;color:var(--t2)}
 .cm-bin b{font:600 13px "Geist Mono",monospace;color:#fff}
 .cm-bin:hover{background:var(--raised);color:#fff}.cm-bin:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .cm-bin.open{box-shadow:inset 0 0 0 2px var(--accent)}.cm-bin.hit{box-shadow:inset 0 0 0 2px var(--yellow)}
-.cm-key{display:flex;gap:4px 14px;flex-wrap:wrap;margin:14px 0 0;font-size:11.5px;color:var(--t3)}
+.cm-key{display:flex;gap:4px 14px;flex-wrap:wrap;margin:12px 0 0;font-size:11.5px;color:var(--t3)}
+.cm-key+.cm-key{margin-top:6px}
 .cm-key span{display:flex;align-items:center;gap:6px}.cm-key i{width:8px;height:8px;border-radius:2px;background:#3a3a3a}
+.cm-key i.sw{width:12px;height:12px;border-radius:3px}.cm-key i.k-line{background:#d9ead2}.cm-key i.k-adj{background:#fff1cc}.cm-key i.k-star{background:#93d19e;box-shadow:0 0 0 1px #93d19e}
 .cm-key i.c-live{background:var(--green)}.cm-key i.c-reached{background:var(--yellow)}.cm-key i.c-none{background:var(--red)}
 
-/* drawer: the domains of one box (fixed panel on the right, full width on a phone) */
-.st-k i,.dr-a i{width:8px;height:8px;border-radius:50%;flex:none;background:#4a4a4a}
-.s-exchanged i{background:var(--green)}.s-agreed i{background:#7ee2b0}.s-replied i{background:var(--accent)}
-.s-pitched i{background:#9a9a9a}.s-untapped i{background:transparent;box-shadow:inset 0 0 0 1.5px #5a5a5a}.s-skipped i{background:#3a2222}
+/* drawer: the domains of one box (fixed panel on the side away from the clicked box; full width on a phone) */
 .cm-drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,100%);background:#0d0d0d;border-left:1px solid var(--line);
   box-shadow:-18px 0 40px #00000080;display:flex;flex-direction:column;z-index:40}
+.cm-drawer.at-left{right:auto;left:0;border-left:0;border-right:1px solid var(--line);box-shadow:18px 0 40px #00000080}
 .dr-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:14px 14px 8px}
 .dr-h h3{margin:0;font:600 17px "Inter Tight",Inter,sans-serif;color:#fff}
+.dr-x{all:unset;box-sizing:border-box;cursor:pointer;flex:none;width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:var(--raised);
+  box-shadow:inset 0 0 0 1px var(--line);color:#fff;font-size:22px;line-height:1}
+.dr-x:hover{background:#262626;box-shadow:inset 0 0 0 1px #5a5a5a}.dr-x:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .dr-n{display:flex;gap:6px 14px;flex-wrap:wrap;padding:0 14px 10px;font-size:12.5px;color:var(--t2)}.dr-n b{color:#fff}
 .tabs{display:flex;gap:6px;padding:0 14px 10px;flex-wrap:wrap;border-bottom:1px solid var(--line-soft)}
-.tb{all:unset;cursor:pointer;padding:4px 10px;border-radius:999px;font-size:12px;color:var(--t2);box-shadow:inset 0 0 0 1px var(--line)}
+.tb{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;color:var(--t2);box-shadow:inset 0 0 0 1px var(--line)}
 .tb b{font-weight:600;color:var(--t3)}.tb[aria-pressed="true"]{background:var(--raised);color:#fff;box-shadow:inset 0 0 0 1px var(--accent)}
+.tb.st[aria-pressed="true"]{box-shadow:inset 0 0 0 1.5px var(--sc)}.tb[data-zero]{opacity:.45}
 .tb:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* one clear colour per status: exchanged green · agreed violet · replied blue · pitched amber · not pitched grey ring · skipped red */
+.s-exchanged{--sc:#3dd68c;--sbg:#0f2a1d;--sln:#2f7a52}.s-agreed{--sc:#b794ff;--sbg:#1f1633;--sln:#5b44a0}
+.s-replied{--sc:#5aa9ff;--sbg:#0e1d33;--sln:#2b5a92}.s-pitched{--sc:#f5c84b;--sbg:#2a2108;--sln:#7a6220}
+.s-untapped{--sc:#9a9a9a;--sbg:#1a1a1a;--sln:#444}.s-skipped{--sc:#f26d6d;--sbg:#2a1212;--sln:#7a3434}
+.dr-a i,.tb.st i{width:9px;height:9px;border-radius:50%;flex:none;background:var(--sc)}
+.s-untapped .dr-a i,.tb.s-untapped i{background:transparent;box-shadow:inset 0 0 0 1.5px var(--sc)}
 .dr-l{flex:1;overflow-y:auto;padding:6px 10px 10px;overscroll-behavior:contain}
-.dr-r{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;padding:9px 6px;border-bottom:1px solid #ffffff0d}.dr-r>*{min-width:0}
+.dr-r{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;padding:9px 6px 9px 9px;border-bottom:1px solid #ffffff0d;box-shadow:inset 3px 0 0 var(--sc,#333)}.dr-r>*{min-width:0}
 .dr-a{display:flex;align-items:center;gap:8px;font-size:13px}.dr-a b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 13px "Geist Mono",monospace;color:#fff}
-.dr-a .pill{margin-left:auto;flex:none;font:11px Inter,sans-serif;padding:1px 8px;border-radius:999px;background:var(--raised);color:var(--t2);box-shadow:inset 0 0 0 1px var(--line)}
-.s-exchanged .pill{color:var(--green);box-shadow:inset 0 0 0 1px #2f7a52}.s-replied .pill,.s-agreed .pill{color:#8cc2fd;box-shadow:inset 0 0 0 1px #234f80}
-.dr-b{font-size:12px;padding-left:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dr-c{display:flex;align-items:center;gap:8px;padding-left:16px;font-size:11.5px;color:var(--t3)}.dr-c>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dr-a .pill{margin-left:auto;flex:none;font:500 11px Inter,sans-serif;padding:1px 9px;border-radius:999px;background:var(--sbg);color:var(--sc);box-shadow:inset 0 0 0 1px var(--sln)}
+.s-skipped .dr-a b{color:var(--t2)}
+.dr-in{padding-left:17px;font-size:11.5px;color:#a9d8b3}
+.dr-b{font-size:12px;padding-left:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dr-c{display:flex;align-items:center;gap:8px;padding-left:17px;font-size:11.5px;color:var(--t3)}.dr-c>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mv{display:flex;align-items:center;gap:5px;flex:none;font-size:11px;color:var(--t3)}
 .mv select{background:var(--raised);color:var(--t2);border:1px solid var(--line);border-radius:6px;font-size:11.5px;padding:2px 4px;max-width:150px}
 .dr-k{border-top:1px solid var(--line-soft);padding:10px 14px 14px;max-height:40%;overflow:auto}

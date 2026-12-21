@@ -5,10 +5,10 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@500;600&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Roboto:wght@400;500&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="auth.js"></script>
-<script src="shell.js?v=4.6"></script>
+<script src="shell.js?v=4.7"></script>
 <script src="dr.js"></script>
-<link rel="stylesheet" href="planning.css?v=8">
-<link rel="stylesheet" href="catmap.css?v=3">
+<link rel="stylesheet" href="planning.css?v=9">
+<link rel="stylesheet" href="catmap.css?v=4">
 </head><body>
 <div class="shell">
   <nav class="sb" id="sb" aria-label="Views"></nav>
@@ -35,11 +35,14 @@
     </section>
 
     <div class="pl-low">
-      <section class="card" aria-labelledby="rfH">
+      <section class="rect" aria-labelledby="rfH">
         <div class="card-h"><h2 id="rfH">Refill log</h2><span class="muted small" id="rfMeta"></span></div>
+        <p class="muted small rf-hint">Companies added to the Apollo sequences from each source, and the queue of companies not yet emailed before and after each day.</p>
+        <div class="src-sum" id="rfSum"></div>
         <div class="tbl-wrap" id="refill"></div>
+        <p class="muted small rf-hint" id="rfNote"></p>
       </section>
-      <section class="card" aria-labelledby="srcH">
+      <section class="rect" aria-labelledby="srcH">
         <div class="card-h"><h2 id="srcH">Authority sources</h2></div>
         <div id="sources"></div>
       </section>
@@ -47,6 +50,6 @@
 
   </main>
 </div>
-<script src="catmap.js?v=4"></script>
-<script src="planning.js?v=12"></script>
+<script src="catmap.js?v=6"></script>
+<script src="planning.js?v=13"></script>
 </body></html>

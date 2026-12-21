@@ -55,6 +55,38 @@ h1 { font-size: 30px }
 .view { display: grid; gap: 40px; min-width: 0 }
 .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px }
 .page-head .sub { color: var(--text3); font-size: 14px; margin-top: 4px }
+/* 21 Dec 2026: header bar = title + one small line, then the clock (last update) and the bell (checks, errors, notes) */
+.page-head { padding-bottom: 14px; border-bottom: 1px solid var(--line-soft); flex-wrap: nowrap }
+.page-head .sub.hd-sub { font-size: 12px; margin-top: 2px; font-family: var(--mono); letter-spacing: .01em }
+.hd-tools { display: flex; align-items: center; gap: 8px; position: relative; flex: none }
+.hd-ic { position: relative; width: 38px; height: 38px; display: inline-grid; place-items: center; border: 0; border-radius: var(--r-ui); background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line); color: var(--text2); cursor: pointer; padding: 0 }
+.hd-ic:hover, .hd-ic[aria-expanded="true"] { color: var(--text); background: var(--raised) }
+.hd-ic svg { width: 18px; height: 18px }
+.hd-ic.warn { color: var(--warn) } .hd-ic.bad { color: var(--bad) }
+.hd-badge { position: absolute; top: -6px; right: -6px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px; background: var(--bad); color: #fff;
+  font: 600 10.5px/19px var(--mono); text-align: center; box-shadow: 0 0 0 2px var(--ground) }
+/* the worker's own check after each update (desk_state "selfcheck") */
+.hd-chk { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 12px; border: 0; border-radius: var(--r-ui); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--good); font: 500 12.5px var(--sans); white-space: nowrap; cursor: pointer }
+.hd-chk:hover { background: var(--raised) } .hd-chk svg { width: 15px; height: 15px } .hd-chk.warn { color: var(--warn) } .hd-chk.bad { color: var(--bad) }
+@media (max-width: 560px) { .hd-chk { width: 38px; padding: 0; justify-content: center } .hd-chk span { display: none } }
+.nb-panel details summary { cursor: pointer; font-size: 12.5px; color: var(--text3); padding: 2px }
+.nb-panel details ul { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 5px; font-size: 12.5px; color: var(--text2) }
+.nb-panel details li::before { content: "✓"; color: var(--good); margin-right: 8px }
+.hd-badge.warn { background: var(--warn); color: #1d1404 }
+.hd-ic[data-tip]:hover::after, .hd-ic[data-tip]:focus-visible::after { content: attr(data-tip); position: absolute; top: 46px; right: 0; z-index: 60; white-space: pre; text-align: left;
+  padding: 8px 11px; border-radius: var(--r-ui); background: var(--raised); box-shadow: 0 8px 24px rgba(0,0,0,.45), inset 0 0 0 1px var(--line); color: var(--text2); font: 12px/1.5 var(--sans) }
+.nb-panel { position: absolute; right: 0; top: 46px; z-index: 50; width: min(440px, 92vw); max-height: 70vh; overflow: auto; background: var(--surface); border-radius: var(--r-card);
+  box-shadow: 0 16px 48px rgba(0,0,0,.55), inset 0 0 0 1px var(--line); padding: 14px; display: grid; gap: 8px }
+.nb-head { display: flex; justify-content: space-between; align-items: center; gap: 12px } .nb-head b { font-size: 14px }
+.nb-x { border: 0; background: transparent; color: var(--text3); font-size: 20px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 6px } .nb-x:hover { color: var(--text); background: var(--raised) }
+.nb-sec { font: 500 10.5px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--text3); margin-top: 6px }
+.nb-panel .notice { font-size: 12.5px; padding: 8px 12px }
+.nb-empty { color: var(--text3); font-size: 13px; padding: 4px 2px }
+.tlsplit { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11.5px; color: var(--text3); margin-top: 2px }
+.tlsplit span { display: inline-flex; align-items: center; gap: 5px } .tlsplit b { color: var(--text2); font-family: var(--mono); font-weight: 500 }
+.tlsplit i { width: 7px; height: 7px; border-radius: 50%; display: inline-block }
 section { display: grid; gap: 16px; min-width: 0 }
 .sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px }
 .sec-head h2 { font-size: 18px }
@@ -421,10 +453,12 @@ table.led td.muted { color: var(--text3) }
 .c4 span { font-size: 12px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .c4 b { font-family: var(--mono); font-size: 15px; font-weight: 500; color: var(--text) }
 .c4 .na b { color: var(--text3) }
+.c4 button.c4b { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 6px 10px; background: var(--raised); border: 1px solid var(--line); border-left: 3px solid var(--oc); min-width: 0; font: inherit; color: inherit; cursor: pointer; text-align: left }
+.c4 button.c4b:hover { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line) }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="auth.js"></script>
-<script src="shell.js?v=4.6"></script>
+<script src="shell.js?v=4.7"></script>
 <script src="drgrowth.js?v=1" defer></script>
 </head>
 <body>
@@ -437,10 +471,9 @@ table.led td.muted { color: var(--text3) }
     <!-- HOME (team) -->
     <div id="view-home" class="view" hidden>
       <header class="page-head">
-        <div><h1>Home</h1><div class="sub">Apollo and mailboxes read 3 times a day: about 10:00, 14:00 and 17:00 IST</div></div>
-        <span class="stamp" id="home-updated"></span>
+        <div><h1>Home</h1><div class="sub hd-sub">Apollo and mailboxes read 3 times a day · about 10:00, 14:00, 17:00 IST</div></div>
+        <div class="hd-tools" id="home-tools"></div>
       </header>
-      <div class="notices" id="home-notices" hidden role="status"></div>
       <section aria-label="Emails per day">
         <div class="home-top"><div class="daybox" id="home-day"></div><div id="home-cal"></div></div>
       </section>
@@ -453,10 +486,9 @@ table.led td.muted { color: var(--text3) }
     <!-- CLIENT -->
     <div id="view-client" class="view" hidden>
       <header class="page-head">
-        <h1 id="client-name">Client</h1>
-        <span class="stamp" id="client-updated"></span>
+        <div><h1 id="client-name">Client</h1><div class="sub hd-sub">Apollo and mailboxes read 3 times a day · about 10:00, 14:00, 17:00 IST</div></div>
+        <div class="hd-tools" id="client-tools"></div>
       </header>
-      <div class="notices" id="client-notices" hidden role="status"></div>
       <div class="top2"><div id="client-card"></div><div id="client-cal"></div></div>
       <section aria-label="Performance"><div id="client-perf"></div></section>
       <section aria-label="Domain Rating growth"><div id="client-dr"></div></section>
@@ -513,6 +545,69 @@ table.led td.muted { color: var(--text3) }
     if (!shown.length && more.length <= 3) return box.replaceChildren(...more.map(row));
     const nm = more.length - notes.length, words = [nm ? `${nm} more to check` : "", notes.length ? `${notes.length} note${notes.length > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ");
     box.replaceChildren(...shown.map(row), ...(more.length ? [el("details", {}, el("summary", { text: words }), ...more.map(row))] : []));
+  };
+  // Header tools (21 Dec 2026): a clock (when the desk last updated) and a bell holding everything that used to sit in the
+  // notice bar: the update itself (last mail check, its errors, a missed scheduled update) and the worker's notices.
+  const ICO = { clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg>' };
+  ICO.ok = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  ICO.no = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4v.1"/></svg>';
+  let closeBell = null;
+  let SELF = null;   // the worker's own check of its last update: {at, update_at, ok, passed, total, checks: [{name, ok, found}], read: [text]}
+  document.addEventListener("click", e => { if (closeBell && !e.target.closest(".hd-tools")) closeBell(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && closeBell) closeBell(); });
+  const headTools = (id, notices, client = "") => {
+    const box = $(id); if (!box) return;
+    const mc = Shell.lastMail ? Shell.lastMail() : null;
+    const fmt = t => new Date(t).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+    const missed = !!(mc && Shell.missedUpdate && Shell.missedUpdate(mc.at)), failed = !!(mc && mc.ok === false);
+    const sys = [];
+    if (!mc) sys.push({ level: "warn", text: "No update found yet." });
+    else {
+      if (failed) sys.push({ level: "error", text: `The last update (${fmt(mc.at)}) had errors.` });
+      for (const e of mc.errors || []) sys.push({ level: "error", text: typeof e === "string" ? e : (e.error || e.message || JSON.stringify(e)) });
+      if (missed) sys.push({ level: "warn", text: `A scheduled update was missed: the last one ran ${fmt(mc.at)}.` });
+    }
+    // self-check: on a client page only that client's lines (and the ones about the whole update)
+    const names = ((SELF && SELF.names) || []).filter(n => n !== client), here = t => !client || !names.some(n => String(t).startsWith(n + ":"));
+    const found = SELF ? (SELF.checks || []).flatMap(x => x.found || []).filter(here) : [];
+    const stale = !!(SELF && mc && SELF.update_at !== mc.at && Date.now() - Date.parse(mc.at) > 20 * 6e4);
+    for (const t of found) sys.push({ level: "error", text: t });
+    if (stale) sys.push({ level: "warn", text: `The check after the last update did not finish. The last full check was ${fmt(SELF.at)}.` });
+    for (const t of SELF ? (SELF.read || []).filter(here) : []) sys.push({ level: "info", text: `${t}: mixed answer, read it once to confirm its label.` });
+    const rank = x => (NLV[x.level] || NLV.info)[0];
+    const items = [...sys, ...(notices || []).filter(x => x && x.text)].sort((a, b) => rank(a) - rank(b));
+    const nErr = items.filter(x => x.level === "error").length, nWarn = items.filter(x => x.level === "warn").length;
+    const tip = mc ? `Last update ${fmt(mc.at)}${failed ? " · had errors" : ""}\nUpdates about 10:00 · 14:00 · 17:00 IST` : "No update found yet";
+    const clock = el("button", { type: "button", class: "hd-ic" + (failed ? " bad" : missed ? " warn" : ""), "data-tip": tip, "aria-label": tip.replace("\n", ". ") });
+    clock.innerHTML = ICO.clock;
+    const bell = el("button", { type: "button", class: "hd-ic", "aria-haspopup": "true", "aria-expanded": "false",
+      "aria-label": `Notifications: ${nErr} problems, ${nWarn} to check, ${items.length - nErr - nWarn} notes` });
+    bell.innerHTML = ICO.bell;
+    if (nErr + nWarn) bell.append(el("span", { class: "hd-badge" + (nErr ? "" : " warn"), text: String(nErr + nWarn) }));
+    const row = x => el("div", { class: "notice " + (NLV[x.level] ? x.level : "info") }, el("b", { text: (NLV[x.level] || NLV.info)[1] }), el("span", { text: x.text }));
+    const top = items.filter(x => x.level === "error" || x.level === "warn"), notes = items.filter(x => !top.includes(x));
+    const x = el("button", { type: "button", class: "nb-x", "aria-label": "Close notifications", text: "×" });
+    const panel = el("div", { class: "nb-panel", role: "dialog", "aria-label": "Notifications", hidden: "" },
+      el("div", { class: "nb-head" }, el("b", { text: "Notifications" }), x),
+      el("div", { class: "nb-sec", text: "Update" }),
+      el("div", { class: "notice info" }, el("b", { text: "Check" }), el("span", { text: mc ? `Last update ${fmt(mc.at)} · ${failed ? "had errors" : "no errors"} · Apollo and mailboxes read 3 times a day (about 10:00, 14:00, 17:00 IST)` : "No update found yet." })),
+      ...(SELF ? [el("details", {}, el("summary", { text: `Self-check: ${SELF.passed} of ${SELF.total} checks passed · ${fmt(SELF.at)}` }),
+        el("ul", {}, ...(SELF.checks || []).filter(x => x.ok).map(x => el("li", { text: x.name }))))] : []),
+      el("div", { class: "nb-sec", text: `Problems and checks · ${top.length}` }),
+      ...(top.length ? top.map(row) : [el("div", { class: "nb-empty", text: "Nothing to check." })]),
+      ...(notes.length ? [el("div", { class: "nb-sec", text: `Notes · ${notes.length}` }), ...notes.map(row)] : []));
+    const set = open => { panel.hidden = !open; bell.setAttribute("aria-expanded", String(open)); closeBell = open ? () => set(false) : null; };
+    bell.onclick = e => { e.stopPropagation(); set(panel.hidden); };
+    x.onclick = () => set(false);
+    let chk = null;
+    if (SELF) {
+      const t = found.length ? `${found.length} problem${found.length > 1 ? "s" : ""}` : stale ? "Check not finished" : "All checked";
+      chk = el("button", { type: "button", class: "hd-chk" + (found.length ? " bad" : stale ? " warn" : ""), "aria-label": `${t}. Open the details` }, el("span", { text: t }));
+      chk.insertAdjacentHTML("afterbegin", found.length || stale ? ICO.no : ICO.ok);
+      chk.onclick = e => { e.stopPropagation(); set(panel.hidden); };
+    }
+    box.replaceChildren(...(chk ? [chk] : []), clock, bell, panel);
   };
   // One side of an exchange, from the worker's daily page check (the same rule as metrics.side in the worker).
   const SIDES = { live: ["xs-ok", "Live"], live_unconfirmed: ["xs-q", "Live · not rechecked"], missing: ["xs-no", "No link"], mention: ["xs-q", "Named, no link"],
@@ -642,9 +737,6 @@ table.led td.muted { color: var(--text3) }
           const b = el("button", { type: "button", class: "rstrip", "aria-label": `Where the replies stand: ${strip.title}. Show list` }, strip); b.onclick = recv;
           dl.append(el("dd", { class: "rrow" }, b));
         }
-        if (label === "Exchange" && xs) dl.append(el("dd", { class: "exsplit", title: "Checked daily on both pages" },
-          el("span", {}, "Their side live ", el("b", { text: String(xs.their) })), el("span", {}, "Our side live ", el("b", { text: String(xs.ours) })),
-          el("span", {}, "Both live ", el("b", { text: String(xs.both) }))));
       }
       const o = c.outcomes;
       body.replaceChildren(dl);
@@ -660,7 +752,12 @@ table.led td.muted { color: var(--text3) }
       ["On hold", g4.hold, G3[3][2], "Replied: asked us to come back later"]] : [["Interested", g4.pos, G3[1][2], "Replied and interested" + src],
       ["Exchanged", g4.live, G3[0][2], "Article live" + src], ["Not interested", g4.neg, G3[2][2], "Not interested" + src],
       ["Uncontacted", g4.un, "#5c5c66", (ts ? "Not sent yet" : "Companies in the sequence nobody has emailed yet") + src]]).map(([l, v, col, t]) =>
-      el("div", { class: v == null ? "na" : null, style: `--oc:${col}`, title: t }, el("span", { text: l }), el("b", { text: v == null ? "–" : String(v) }))));
+      // 21 Dec 2026: each reply group opens the companies behind its number (the same list as "Emails received"), so every count can be checked by name
+      { const list = c.groups ? (c.ov_received || []).filter(x => (x.tags || []).includes(l)) : null;
+        const box = el(list ? "button" : "div", { type: list ? "button" : null, class: (v == null ? "na" : "") + (list ? " c4b" : "") || null, style: `--oc:${col}`, title: t + (list ? " · click for the companies" : "") },
+          el("span", { text: l }), el("b", { text: v == null ? "–" : String(v) }));
+        if (list) box.onclick = () => overlay(`${l} · ${list.length} companies`, list, `${t}. Each company is one email thread; open it in Gmail to check.`);
+        return box; }));
     card.append(el("div", { class: "card-head" }, el("h3", { title: c.name }, href ? el("a", { href, text: c.name }) : c.name), toggle), c4, body);
     card.append(el("div", { class: "alerts card-foot" }, ...(c.alerts || []).map(a => el("span", { class: "pill warn", text: a }))));
     cardDraws.push(draw); draw();
@@ -778,9 +875,10 @@ table.led td.muted { color: var(--text3) }
     else for (const [d, [s, r, f = 0]] of Object.entries(c.days || {})) t[d] = [s + f, 0, r, 0];
     if (c.metrics_at && c.trend) {   // the worker's trend: exchanges = their page links us, on the day it went live
       if (c.replies_undated) { t._rundated = c.replies_undated; t._rundk = c.replies_undated_kinds || {}; }
-      t._links = {}; t._linksU = 0;
-      for (const x of c.exchange_rows || []) { const d = String(x.live || "").slice(0, 10);
-        if (/^\d{4}-/.test(d)) t._links[d] = (t._links[d] || 0) + 1; else t._linksU += 1; }
+      t._links = {}; t._linksU = 0; t._lsplit = {}; t._lsplitU = [0, 0, 0];   // [their page live, our page live, both live]
+      for (const x of c.exchange_rows || []) { const d = String(x.live || "").slice(0, 10), v = [x.their === "live" ? 1 : 0, x.our === "live" ? 1 : 0, x.both ? 1 : 0];
+        if (/^\d{4}-/.test(d)) { t._links[d] = (t._links[d] || 0) + 1; const a = t._lsplit[d] || (t._lsplit[d] = [0, 0, 0]); v.forEach((n, i) => a[i] += n); }
+        else { t._linksU += 1; v.forEach((n, i) => t._lsplitU[i] += n); } }
     } else if ((c.exchanges || []).length || !c.trend) {   // one per partner company, on its first live date (as the card's Exchange)
       for (const d of Object.keys(t)) t[d][3] = 0;
       const first = {};
@@ -851,7 +949,7 @@ table.led td.muted { color: var(--text3) }
   function perf(box, trend, outs) {   // outs: [{outcomes, client}] for the Replies box when the data has no per-day kinds
     const today = todayIST();
     const keys = Object.keys(trend || {}).filter(k => /^\d{4}-/.test(k)).sort(), undated = (trend || {})._undated || 0, rUndated = (trend || {})._rundated || 0;
-    let range = "all", group = "month", on = [true, false, false, false], rf = "all";   // 3 months and All open as one point per month   // rf: which replies the Replies line counts
+    let range = "all", group = "day", on = [true, false, false, false], rf = "all";   // day points unless the person picks Week or Month (21 Dec 2026)   // rf: which replies the Replies line counts
     const segOf = (opts, cur, set) => el("div", { class: "seg", role: "tablist" }, ...opts.map(([k, lab]) => {
       const b = el("button", { type: "button", role: "tab", "aria-selected": String(k === cur), text: lab });
       b.onclick = () => { set(k); draw(); }; return b;
@@ -887,6 +985,10 @@ table.led td.muted { color: var(--text3) }
       const g3row = gn ? el("span", { class: "tg3", title: allTime ? "All time" : "" }, ...G3.map(([g, l, col]) => el("span", { title: gw[g] || l }, el("i", { style: `background:${col}` }), `${l} `, el("b", { text: String(gn[g]) })))) : null;
       const linksIn = from => Object.entries((trend || {})._links || {}).reduce((a, [d, n]) => d >= from && d <= today ? a + n : a, 0)
         + (range === "all" ? ((trend || {})._linksU || 0) : 0);
+      const splitIn = from => { const tt = trend || {}; if (!tt._lsplit) return null; const a = [0, 0, 0];
+        for (const [d, v] of Object.entries(tt._lsplit)) if (d >= from && d <= today) v.forEach((n, i) => a[i] += n);
+        if (range === "all") (tt._lsplitU || []).forEach((n, i) => a[i] += n); return a; };
+      const SPL = [["Their page live", "#3dd68c", "Their page links to us (checked daily)"], ["Our page live", "#449afb", "Our page links to them (checked daily)"], ["Both live", "#e8c547", "Both pages live"]];
       const tiles = el("div", { class: "tiles" }, ...METRICS.map((m, i) => {
         const t = el("button", { type: "button", class: "tile", "aria-pressed": String(on[i]), style: `--tc:${tileCol(i)}` },
           el("span", { class: "tl" }, el("span", { class: "box", text: on[i] ? "✓" : "" }), m.label),
@@ -895,13 +997,14 @@ table.led td.muted { color: var(--text3) }
             : i === 2 && range === "all" && rUndated && rf === "all" ? el("span", { class: "tv", title: `includes ${rUndated} with no reply date` }, (totals[2] + rUndated).toLocaleString("en-IN"))
             : el("span", { class: "tv", text: totals[i].toLocaleString("en-IN") }),
           i === 2 ? g3row : null,
-          i === 3 ? el("span", { class: "tlinks", text: `${linksIn(start).toLocaleString("en-IN")} links secured` }) : null);
+          i === 3 ? el("span", { class: "tlinks", text: `${linksIn(start).toLocaleString("en-IN")} links secured` }) : null,
+          i === 3 && splitIn(start) ? el("span", { class: "tlsplit" }, ...SPL.map(([l, col, tl], j) => el("span", { title: tl }, el("i", { style: `background:${col}` }), `${l} `, el("b", { text: String(splitIn(start)[j]) })))) : null);
         t.onclick = () => { on[i] = !on[i]; if (!on.some(Boolean)) on[i] = true; draw(); }; return t;
       }));
       const plot = el("div", { class: "plot" });
       const card = el("div", { class: "perf" },
         el("div", { class: "perf-head" }, el("h3", { text: "Performance" }),
-          el("div", { class: "perf-ctl" }, segOf(RANGES.map(r => [r[0], r[1]]), range, k => { range = k; group = k === "3m" || k === "all" ? "month" : "day"; }), segOf(GROUPS, group, k => group = k))),
+          el("div", { class: "perf-ctl" }, segOf(RANGES.map(r => [r[0], r[1]]), range, k => { range = k; }), segOf(GROUPS, group, k => group = k))),
         tiles,
         plot,
         el("div", { class: "perf-foot", text: "Companies and replies count each company once, on the first day it was emailed or replied. With more than one metric on, each line has its own scale." }));
@@ -975,12 +1078,14 @@ table.led td.muted { color: var(--text3) }
     calendar($("home-cal"), all, day => homeDay(d, day));
     homeQueue(d);
     homeOutcomes(d);
-    drawNotices("home-notices", d.clients.flatMap(c => c.notices || []), 3);
+    headTools("home-tools", d.clients.flatMap(c => c.notices || []));
     const tot = {};
     for (const c of d.clients) for (const [day, v] of Object.entries(trendOf(c))) {
       if (day === "_undated" || day === "_linksU" || day === "_rundated") { tot[day] = (tot[day] || 0) + v; continue; }
       if (day === "_rundk") { const K = tot._rundk || (tot._rundk = {}); for (const [k, n] of Object.entries(v)) K[k] = (K[k] || 0) + n; continue; }
       if (day === "_links") { const L = tot._links || (tot._links = {}); for (const [k, n] of Object.entries(v)) L[k] = (L[k] || 0) + n; continue; }
+      if (day === "_lsplit") { const L = tot._lsplit || (tot._lsplit = {}); for (const [k, a] of Object.entries(v)) { const b = L[k] || (L[k] = [0, 0, 0]); a.forEach((n, i) => b[i] += n); } continue; }
+      if (day === "_lsplitU") { const b = tot._lsplitU || (tot._lsplitU = [0, 0, 0]); v.forEach((n, i) => b[i] += n); continue; }
       const a = tot[day] || (tot[day] = [0, 0, 0, 0]); v.forEach((x, i) => a[i] = (a[i] || 0) + (x || 0)); }
     perf($("home-perf"), tot, d.clients.filter(c => c.outcomes).map(c => ({ outcomes: c.outcomes, client: c })));
     $("view-home").hidden = false;
@@ -1041,7 +1146,7 @@ table.led td.muted { color: var(--text3) }
     document.title = `${c.name} · Outreach Desk`;
     $("client-name").textContent = c.name;
     $("client-card").replaceChildren(card(c, null));
-    drawNotices("client-notices", c.notices);
+    headTools("client-tools", c.notices, c.name);
     calendar($("client-cal"), c.days || {}, () => {});
     perf($("client-perf"), trendOf(c), c.outcomes ? [{ outcomes: c.outcomes, client: c }] : []);
     let current = "completed", ledF = "";
@@ -1147,9 +1252,12 @@ table.led td.muted { color: var(--text3) }
   };
   const loadTS = async () => { try { await window.whenAuthed; const { data } = await SB.from("desk_state").select("value").eq("key", "tracker_stats").maybeSingle();
     return (data && data.value) || {}; } catch (e) { return {}; } };
-  Promise.all([loadSite(), Shell.mailCounts(), loadDR(), loadLedger(), loadTS()])
-    .then(([{ data }, mc, drw, ledger, ts]) => {
+  const loadSelf = async () => { try { await window.whenAuthed; const { data } = await SB.from("desk_state").select("value").eq("key", "selfcheck").maybeSingle();
+    return (data && data.value) || null; } catch (e) { return null; } };
+  Promise.all([loadSite(), Shell.mailCounts(), loadDR(), loadLedger(), loadTS(), loadSelf()])
+    .then(([{ data }, mc, drw, ledger, ts, self]) => {
       const d = data.rows;
+      SELF = self && self.checks ? { ...self, names: d.clients.map(c => c.name) } : null;
       DRW = drw || {}; TS = ts || {};
       attachMail(d, mc);
       attachLedger(d, ledger);

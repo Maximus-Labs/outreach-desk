@@ -148,10 +148,7 @@
         ? `<a class="sb-btn nd" data-k="${k}" href="${href(k, slug)}" ${sel === k ? 'aria-current="page"' : ""} title="${esc(n)} · no data yet"><span>${esc(n)}</span><small>no data</small></a>`
         : `<a class="sb-btn" data-k="${k}" href="${href(k, slug)}" ${sel === k ? 'aria-current="page"' : ""} title="${esc(n)} · ${countOf(k)} need our reply"><span>${esc(n)}</span><b class="sb-count${lateOf(k) ? " late" : ""}">${countOf(k) || ""}</b></a>`).join("") +
       `</div>` + btn("settings.html", "⚙ Settings", null, page === "settings", 'class="sb-btn sb-set"').replace('class="sb-btn" ', "") +
-      `<div class="sb-foot">` +
-      (() => { const m = curMc(); if (!m) return `<div class="sb-chk warn">${SCHED_TXT}</div>`; const age = Date.now() - Date.parse(m.at), bad = missedUpdate(m.at) || m.ok === false;
-        const t = new Date(m.at).toLocaleString([], age > 864e5 ? {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"} : {hour: "2-digit", minute: "2-digit"});
-        return `<div class="sb-chk${bad ? " warn" : ""}">${SCHED_TXT}<br>Last update ${t}${m.ok === false ? " · had errors" : ""}</div>`; })() +
+      `<div class="sb-foot">` +   // 21 Dec 2026 (user): the update times and last-update line moved to the Monitoring header (clock + bell)
       `<span class="sb-upd" id="updated">${esc(upd)}</span><button type="button" class="sb-out" id="sbOut">Sign out</button></div>`;
     noData(sel);
     if (html === lastHtml) return; lastHtml = html; nav.innerHTML = html;  // no redraw when nothing changed (keeps focus)
@@ -292,6 +289,7 @@
       setInterval(() => { if (!document.hidden) refreshStatus(); }, 15000);  // paused while the tab is hidden
     },
     setClient, refresh: refreshStatus, mailCounts, keyOf, isFresh: fresh, noData: k => NODATA.has(keyOf(k)),
+    missedUpdate, SCHED_TXT, lastMail: () => mc,   // the Monitoring header's clock and bell (any age, not only fresh)
     local(o) { Object.assign(local, o || {}); render(); },  // the Reply desk passes its newer mail_counts, unseen Skip clicks and late set
   };
 })();
