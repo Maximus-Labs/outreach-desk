@@ -74,6 +74,10 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
 .vtab:focus-visible{outline:2px solid #0b57d0;outline-offset:-2px}
 .vt-who{margin-left:auto;padding:0 2px 9px 12px;font-size:12.5px;color:#5f6368;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sheet.prompts .cellwrap{display:none}
+/* the selected partner's channel: one click moves the row to LinkedIn, or back to email */
+.cellwrap{position:relative}.cellwrap.haschan .cellbox{padding-right:190px}
+.chanbtn{position:absolute;right:14px;top:6px;font:inherit;font-size:12px;font-weight:600;padding:4px 12px;border-radius:999px;border:1px solid #0a66c2;background:#0a66c2;color:#fff;cursor:pointer}
+.chanbtn.back{background:#fff;color:#0a66c2}.chanbtn:hover{filter:brightness(.94)}.chanbtn:disabled{opacity:.6;cursor:default}.chanbtn:focus-visible{outline:2px solid #0a66c2;outline-offset:2px}.chanbtn[hidden]{display:none}
 /* Articles: the three swap columns (Blog we sent / Blog accepted / Published) */
 .g .mut{color:#80868b}.g .ok{color:#188038;font-weight:500}.g .warn{color:#b06000;font-weight:500}.g .hit{font-weight:700}
 .g tr.agreed td{background:#fffbeb}
@@ -99,6 +103,7 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     <div class="grid-wrap" id="wrap"><div class="msg">Loading the tracker…</div></div>
     <div class="cellwrap">
       <div class="cellbox" id="cell"><b>Cell</b>Click a cell to see its full text.</div>
+      <button class="chanbtn" id="chanBtn" type="button" hidden></button>
     </div>
   </section>
 </div>
@@ -248,8 +253,35 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     if (data) cache[k] = data;
     return data ? data.rows : null;
   }
+  // Channel: the button adds a request; the worker stores it at its next update. Until then the pending requests are shown on top.
+  async function pendingChannels(rows, client) {   // client: the tracker's key, or null when the rows have a Client column (Home)
+    const {data} = await SB.from("requests").select("client,payload,created_at").eq("type", "exchange").eq("status", "pending").order("created_at");
+    const iD = rows[0].indexOf("Domain"), iC = rows[0].indexOf("Channel");
+    for (const q of data || []) { const p = q.payload || {};
+      if (p.action !== "channel" || (client && q.client !== client) || iC < 0) continue;
+      const name = (CLIENTS.find(c => c[0] === q.client) || [])[1];
+      for (const r of rows.slice(1)) if (r[iD] === p.partner && (client || r[0] === name)) r[iC] = p.channel; }
+  }
+  function chanButton(n) {   // n: the row's number in the sheet; null hides the button
+    const b = $("chanBtn"), h = (st.rows || [[]])[0], iD = h.indexOf("Domain"), iC = h.indexOf("Channel"), r = n ? st.rows[n - 1] : null;
+    const on = !!r && st.view === "tracker" && iD >= 0 && iC >= 0 && !!r[iD];
+    b.hidden = !on; b.parentElement.classList.toggle("haschan", on);
+    if (!on) return;
+    const key = h[0] === "Client" ? (CLIENTS.find(c => c[1] === r[0]) || [])[0] : st.client;
+    const isLi = /linkedin/i.test(r[iC] || ""), to = isLi ? "Email" : "LinkedIn";
+    b.className = "chanbtn" + (isLi ? " back" : ""); b.disabled = false; b.textContent = isLi ? "Back to email" : "Moved to LinkedIn";
+    b.title = isLi ? `Set the channel of ${r[iD]} back to Email` : `We talk to ${r[iD]} on LinkedIn now: set its channel to LinkedIn`;
+    b.onclick = async () => { b.disabled = true; b.textContent = "Saving…";
+      const {error} = await SB.from("requests").insert({type: "exchange", client: key, payload: {action: "channel", partner: r[iD], channel: to}});
+      if (error) { b.disabled = false; b.textContent = "Not saved, try again"; b.title = error.message; return; }
+      r[iC] = to; if (h[0] === "Client") delete cache[key]; else delete cache.all;   // the other sheet reads it again
+      render(); const row = [...document.querySelectorAll("#wrap tbody tr")].find(x => x.firstElementChild.textContent === String(n));
+      if (row) { const td = row.querySelector(`td[data-c="${st.head.indexOf("Channel")}"]`); if (td) td.classList.add("sel"); }
+      $("cell").innerHTML = `<b>${esc(r[iD])}</b>Channel is now ${to}. It is stored for everyone at the next update.`; chanButton(n); };
+  }
   async function load() {  // the client is picked in the left sidebar
     const tok = ++st.tok;
+    chanButton(null);
     const all = !CLIENTS.some(x => x[0] === st.client) && st.client !== "fundwell";
     const c = CLIENTS.find(x => x[0] === st.client) || ["all", "All clients", ""];
     document.querySelector(".sheet").classList.toggle("articles", st.view === "articles");
@@ -267,6 +299,8 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
       const {data, error} = await SB.from("sheet_tabs").select("rows,updated_at").eq("tab", "tracker:" + c[0]).maybeSingle();
       if (tok !== st.tok) return;
       if (error || !data) { $("wrap").innerHTML = `<div class="msg">${error ? esc(error.message) : c[2] ? "No tracker copied for this client yet." : esc(c[1]) + "'s sheet has no Outreach Tracker tab."}</div>`; $("count").textContent = ""; return; }
+      await pendingChannels(data.rows, c[0]);
+      if (tok !== st.tok) return;
       cache[c[0]] = data;
     }
     st.rows = cache[c[0]].rows; st.at = cache[c[0]].updated_at;
@@ -285,6 +319,8 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
       const cols = [...new Set(data.flatMap(d => d.rows[0] || []))], head = ["Client", ...cols], rows = [head];
       for (const d of data) { const h = d.rows[0] || [], name = (CLIENTS.find(c => "tracker:" + c[0] === d.tab) || [])[1] || d.tab;
         for (const r of d.rows.slice(1)) rows.push([name, ...cols.map(k => { const i = h.indexOf(k); return i < 0 ? "" : r[i]; })]); }
+      await pendingChannels(rows, null);
+      if (tok !== st.tok) return;
       cache.all = {rows, updated_at: data.map(d => d.updated_at).sort().pop()};
       cache.trk = Object.fromEntries(data.map(d => [d.tab.slice(8), d.rows]));
     }
@@ -336,7 +372,8 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     const [head0, ...body0] = st.rows;
     // new columns first (Domain, Stage, …), then the sheet's own columns in their order
     const order = st.view === "articles" ? head0.map((_, i) => i) : [...FIRST.map(k => head0.indexOf(k)).filter(i => i >= 0), ...head0.map((_, i) => i).filter(i => !FIRST.includes(head0[i]))];
-    const head = order.map(i => head0[i]), body = body0.map(r => order.map(i => r[i]));
+    const head = st.head = order.map(i => head0[i]), body = body0.map(r => order.map(i => r[i]));
+    chanButton(null);
     const iStage = head.indexOf("Stage"), iFirst = head.indexOf("First emailed"), iAdd = head.indexOf("Date added");
     let list = body.map((r, i) => ({r, n: i + 2}));
     const q = st.q.toLowerCase();
@@ -369,7 +406,7 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     document.querySelectorAll("[data-sort]").forEach(th => th.onclick = () => { const c = +th.dataset.sort; st.sort = st.sort && st.sort[0] === c ? (st.sort[1] > 0 ? [c, -1] : null) : [c, 1]; render(); });
     $("wrap").querySelector("tbody").onclick = e => { const td = e.target.closest("td[data-c]"); if (!td || e.target.tagName === "A") return;
       document.querySelectorAll("td.sel").forEach(x => x.classList.remove("sel")); td.classList.add("sel");
-      const rn = td.parentElement.firstElementChild.textContent; $("cell").classList.toggle("long", td.title.length > 260); $("cell").innerHTML = `<b>${col(+td.dataset.c)}${rn} · ${esc(head[+td.dataset.c])}</b>${esc(td.title)}`; };
+      const rn = td.parentElement.firstElementChild.textContent; $("cell").classList.toggle("long", td.title.length > 260); $("cell").innerHTML = `<b>${col(+td.dataset.c)}${rn} · ${esc(head[+td.dataset.c])}</b>${esc(td.title)}`; chanButton(+rn); };
   }
   $("q").oninput = e => { st.q = e.target.value;
     if (st.view === "prompts") { if (window.TrackerPV) TrackerPV.filter(st.q); } else if (st.rows && document.querySelector("#wrap table.g")) render(); };
