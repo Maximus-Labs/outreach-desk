@@ -110,6 +110,7 @@
   const lateOf = k => { if (local.late) return local.late.has(k); const m = curMc(); if (!m) return false;
     return (m.rows || []).some(r => r.client === k && r.kind === "reply" && Date.now() - Date.parse(r.last_them_at) >= 3 * 864e5); };
   const keyOf = slugOrKey => (CLIENTS.find(c => c[0] === slugOrKey || c[1] === slugOrKey) || [slugOrKey])[0];
+  const slugOf = slugOrKey => (CLIENTS.find(c => c[0] === slugOrKey || c[1] === slugOrKey) || [0, slugOrKey])[1];   // ?c=oliv and ?c=oliv-ai open the same page
   const logo = (k, n) => LOGO[k] ? `<span class="sr-lg"><img src="https://www.google.com/s2/favicons?domain=${LOGO[k]}&sz=64" alt="" onerror="this.replaceWith(document.createTextNode('${esc(n[0])}'))"></span>`
     : `<span class="sr-lg">${esc((n || k || "?")[0])}</span>`;
   // 20 Dec 2026: the desk updates 3 times a day, on the first hourly start after 9:30, 13:30 and 17:00 IST (about 10:00,
@@ -250,7 +251,7 @@
     pendingLocal.forEach(p => items.push(`<div class="cb-m q">${esc(p.q)}</div>`));
     const waiting = chatOpen.length + pendingLocal.filter(p => !p.err).length;
     if (pendingLocal.some(p => p.err)) items.push(`<div class="cb-m w">Not sent: ${esc(pendingLocal.find(p => p.err).err)}</div>`);
-    else if (waiting) items.push(`<div class="cb-m w">${window.__claudeOnline ? "Claude is answering…" : "Claude is offline right now. Your question is saved and answered at the next desk run (7:25 / 1:25) or when a Claude session works the desk."}</div>`);
+    else if (waiting) items.push(`<div class="cb-m w">${window.__claudeOnline ? "Claude is answering…" : "Claude is offline right now. Your question is saved and answered when a Claude session works the desk."}</div>`);
     if (!items.length) items.push(`<div class="cb-m w">Ask about a client, a thread, a number on this page, or what to reply. Answers come from Claude working the desk on the office PC.</div>`);
     const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
     box.innerHTML = items.join("");
@@ -288,7 +289,7 @@
       render(); refreshStatus();   // the floating Ask Claude chat is switched off (no desk worker answers it now)
       setInterval(() => { if (!document.hidden) refreshStatus(); }, 15000);  // paused while the tab is hidden
     },
-    setClient, refresh: refreshStatus, mailCounts, keyOf, isFresh: fresh, noData: k => NODATA.has(keyOf(k)),
+    setClient, refresh: refreshStatus, mailCounts, keyOf, slugOf, isFresh: fresh, noData: k => NODATA.has(keyOf(k)),
     missedUpdate, SCHED_TXT, lastMail: () => mc,   // the Monitoring header's clock and bell (any age, not only fresh)
     local(o) { Object.assign(local, o || {}); render(); },  // the Reply desk passes its newer mail_counts, unseen Skip clicks and late set
   };

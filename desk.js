@@ -123,16 +123,16 @@ async function tick() {
     S.lastOk = new Date(); setSync(true);
   } catch (e) { console.error("refresh failed", e); setSync(false, e); }
 }
-// amber note on the header when the cloud mail check failed or hasn't run for 2 h
+// amber note on the header when the cloud mail check failed or missed one of its 3 daily times (shell.js missedUpdate)
 function mailWarn(mc) {
   const w = $("#mcWarn"); if (!w) return;
   const at = mc && mc.at ? new Date(mc.at) : null, hm = at ? at.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hour12: false}) : "";
-  const errs = (mc && mc.errors) || [], old = !at || Date.now() - at > 2 * 3600e3;
+  const errs = (mc && mc.errors) || [], old = !at || Shell.missedUpdate(mc.at);
   let t = "";
   if (mc && mc.ok === false) {
     const who = [...new Set(errs.map(e => { const m = /^([^\s:]+@[^\s:]+):/.exec(String(e)); return m ? m[1] : ""; }).filter(Boolean))];
     t = `Mail check: ${who.length ? who.join(", ") + " failed" : "failed"} at ${hm}`;
-  } else if (old) t = at ? `Mail check: last run ${at.toDateString() === new Date().toDateString() ? hm : whenLong(mc.at)} · over 2 h ago` : "Mail check: no run found";
+  } else if (old) t = at ? `Mail check: last run ${at.toDateString() === new Date().toDateString() ? hm : whenLong(mc.at)} · an update is late` : "Mail check: no run found";
   w.hidden = !t; w.textContent = t; w.title = errs.length ? errs.join(" · ") : t;
 }
 function setSync(ok, e) {
@@ -159,23 +159,28 @@ function pickClient(k) {
 
 // ---------------- list ----------------
 const TABS = [["reply", "Needs reply"], ["client", "Waiting"], ["done", "Done"], ["paid", "Paid"], ["other", "Other"]];
+// Every tab from the cloud mail check: its open rows, and the state of every other conversation (one row per email thread).
+const STATE_TAB = {waiting: "client", later: "client", ours: "client", closed: "done", paid: "paid", declined: "other", no_reply: "other"};
+function mcQueue(mc, names) {
+  const q = {reply: [], client: [], done: [], paid: [], other: []}, seen = new Set((mc.rows || []).map(r => r.thread_id));
+  for (const r of mc.rows || []) { if (isMarked(r.thread_id)) continue;
+    const t = r.kind === "reply" ? r.last_them_at : r.last_us_at, jb = S.jobs[r.thread_id];
+    q.reply.push({client: r.client, client_name: names[r.client] || r.client_name, thread_id: r.thread_id, who: r.who || r.domain, domain: r.domain, subject: r.subject,
+      ts: Date.parse(t) / 1000, age_days: (Date.now() - Date.parse(t)) / 864e5, stage: r.stage, bucket: "our", followup: r.kind === "followup",
+      job: jb && !(jb.outdated && jb.status === "ready") ? jb.status : "", mc: true}); }
+  for (const [k, cos] of Object.entries(mc.companies || {})) for (const [d, i] of Object.entries(cos || {})) {
+    const tab = STATE_TAB[i.s]; if (!tab || !i.tid || seen.has(i.tid)) continue; seen.add(i.tid);
+    q[tab].push({client: k, client_name: names[k] || k, thread_id: i.tid, who: i.who || i.co || d, domain: i.co || d, subject: i.sj || "", ts: Date.parse(i.at) / 1000,
+      age_days: (Date.now() - Date.parse(i.at)) / 864e5, stage: i.s === "later" && i.until ? `Later · until ${i.until}` : i.stage || "", bucket: ""}); }
+  for (const t of ["client", "done", "paid", "other"]) q[t].sort((a, b) => b.ts - a.ts);
+  return q;
+}
 async function loadQueue() {
-  const want = S.client;
-  const [q, all] = await Promise.all([api("/api/queue" + (want ? `?client=${want}` : "")), want ? api("/api/queue") : null]);
+  const want = S.client, only = q => Object.fromEntries(["reply", "client", "done", "paid", "other"].map(k => [k, (q[k] || []).filter(r => !want || r.client === want)]));
+  const all = S.mc ? mcQueue(S.mc, Object.fromEntries(((S.overview || {}).clients || []).map(c => [c.key, c.name]))) : await api("/api/queue");
   if (want !== S.client) return;
-  if (S.mc) {  // the counted rows come from the cloud mail check; desk rows add drafts / status where they exist
-    const byId = {}; for (const k of ["reply", "client", "done", "paid", "other"]) (q[k] || []).forEach(r => byId[r.thread_id] = r);
-    const ids = new Set(), names = Object.fromEntries((S.overview.clients || []).map(c => [c.key, c.name]));
-    const mrows = (S.mc.rows || []).filter(r => (!want || r.client === want) && !isMarked(r.thread_id)).map(r => { ids.add(r.thread_id);
-      const d = byId[r.thread_id] || {}, t = r.kind === "reply" ? r.last_them_at : r.last_us_at;
-      return Object.assign({}, d, {client: r.client, client_name: names[r.client] || r.client_name, thread_id: r.thread_id,
-        who: d.who || r.who || r.domain, domain: r.domain, subject: d.subject || r.subject, ts: Date.parse(t) / 1000,
-        age_days: (Date.now() - Date.parse(t)) / 864e5, stage: d.stage || r.stage, bucket: "our", followup: r.kind === "followup",
-        unreported: false, check: false, mc: true}); });
-    q.reply = [...mrows, ...(q.reply || []).filter(r => (r.unreported || r.check) && !ids.has(r.thread_id))];
-    for (const k of ["client", "done", "paid", "other"]) q[k] = (q[k] || []).filter(r => !ids.has(r.thread_id));
-  }
-  S.allReply = (all || q).reply; S.queue = q;
+  const q = only(all);
+  S.allReply = all.reply; S.queue = q;
   const term = S.search.trim().toLowerCase();
   const view = {};
   for (const k of ["reply", "client", "done", "paid", "other"])
@@ -197,7 +202,7 @@ async function loadQueue() {
   };
   const list = view[tab];
   let html;
-  if (!list.length) html = `<div class="empty-l">${term ? `No match for “${esc(S.search)}” here.` : {reply: "Nothing needs a reply. ✓", client: "Nobody to wait on.", done: "No completed exchanges yet.", paid: "No paid-only replies.", other: "Nothing else."}[tab]}</div>`;
+  if (!list.length) html = `<div class="empty-l">${term ? `No match for “${esc(S.search)}” here.` : {reply: "Nothing needs a reply. ✓", client: "Nobody to wait on.", done: "No finished conversations yet.", paid: "No paid-only replies.", other: "Nothing else."}[tab]}</div>`;
   else if (tab === "reply") {
     const G = replyGroups(list), sec = (t, rs, hint) => rs.length ? `<div class="grp" ${hint ? `title="${hint}"` : ""}><span>${t}</span><span>${rs.length}</span></div>` + rs.map(row).join("") : "";
     html = sec("Needs reply", G.now) +
@@ -269,7 +274,7 @@ function renderWork() {
     </header>`;
   if (t.loading) {
     $("#work").innerHTML = head + `<div class="wb"><div class="wb-in"><div class="wait"><span class="spin"></span><div><b>Fetching this thread from Gmail…</b>
-      <span class="m">${S.online ? "Claude is on it." : "Claude is offline; it will be fetched at the next desk run (7:25 / 1:25) or when a session works the desk."}</span></div></div></div></div>`;
+      <span class="m">${S.online ? "Claude is on it." : "Claude is offline; it is fetched when a Claude session works the desk."}</span></div></div></div></div>`;
     wireHead(); return;
   }
   const ours = (c.mailboxes || []).map(m => m.toLowerCase());
@@ -305,7 +310,7 @@ function markLive(anchor) {
     <label>Their page that lists us<input id="lvTheir" type="url" placeholder="https://partner.com/blog/…"></label>
     <label>Our page that lists them<input id="lvOur" type="url" placeholder="https://our-site.com/blog/…"></label>
     <div class="pop-row"><label>Their side live<input id="lvTd" type="date" value="${today}"></label><label>Our side live<input id="lvOd" type="date" value="${today}"></label></div>
-    <p class="pop-note">The worker checks both pages for the links and adds the swap at the next mail check (within 30 min). One line per URL if there are several.</p>
+    <p class="pop-note">The worker checks both pages for the links and adds the swap at the next update (about 10:00, 14:00 or 17:00). One line per URL if there are several.</p>
     <div class="pop-row"><button id="lvCancel">Cancel</button><button id="lvSave" class="pri">Save exchange</button></div>`;
   const r = (anchor || $("#liveBtn")).getBoundingClientRect();
   pop.style.top = (r.bottom + 6) + "px";
@@ -319,7 +324,7 @@ function markLive(anchor) {
       await addReq("exchange", S.sel.key, S.sel.tid, {action: "add", partner, their_url: their, our_url: our,
         their_date: $("#lvTd").value || today, our_date: $("#lvOd").value || today});
       pop.hidden = true;
-      toast(`Saved · ${partner} is checked and counted as an exchange at the next mail check`);
+      toast(`Saved · ${partner} is checked and counted as an exchange at the next update`);
     } catch (e) { toast(e.message, true); }
   };
   setTimeout(() => document.addEventListener("click", function off(e) {
@@ -330,7 +335,7 @@ S.marks = {};   // thread_id -> {reason, until, at, client}: clicks the cloud ma
 S.undone = {};  // thread_id -> at: undo clicks not yet seen
 const REASONS = {paid: "Paid placement", declined: "Declined / not a fit", no_reply: "No reply needed", later: "Later"};
 const isMarked = tid => { const m = S.marks[tid]; return !!(m && (!S.mc || Date.parse(S.mc.at) < m.at)); };
-const ymd = d => d.toISOString().slice(0, 10);
+const ymd = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);   // the local date, also before 5:30 in the morning
 function skipThis(anchor) {
   if (!S.sel) return;
   let pop = $("#skipPop");
@@ -349,7 +354,8 @@ function skipThis(anchor) {
   pop.hidden = false;
   const pick = (reason, until) => { pop.hidden = true; markThread(reason, until); };
   pop.querySelectorAll("button[data-r]").forEach(b => b.onclick = () => pick(b.dataset.r, b.dataset.u || ""));
-  $("#laterGo").onclick = () => { const v = $("#laterDate").value; if (v) pick("later", v); };
+  $("#laterGo").onclick = () => { const v = $("#laterDate").value; if (!v) return;
+    if (v <= ymd(new Date())) { toast("Pick a date after today", true); return; } pick("later", v); };
   setTimeout(() => document.addEventListener("click", function off(e) {
     if (!pop.contains(e.target)) { pop.hidden = true; document.removeEventListener("click", off); } }), 0);
 }
@@ -366,7 +372,7 @@ async function undoMark(key, tid) {
   try {
     await addReq("skip", key, tid, {reason: "undo"});
     delete S.marks[tid]; S.undone[tid] = Date.now();
-    toast("Undone · back in the count at the next mail check (within 30 min)");
+    toast("Undone · back in the count at the next update (about 10:00, 14:00 or 17:00)");
     await loadQueue(); renderRail();
   } catch (e) { toast(e.message, true); }
 }
@@ -407,7 +413,8 @@ function renderComposer() {
       <div class="gm-note">${r ? esc(r.summary) : "Ask Claude to write the reply. Leave it empty for the obvious reply, or say what you want."}</div>
       <div class="gm-t">${askBar("Draft", "e.g. accept 1:1, offer our webcast article, keep it short")}<button class="gm-sec" id="skip">Skip, no reply</button></div></section>`;
   } else {
-    box.innerHTML = `${j.outdated ? `<div class="warn">A new email arrived after this draft was written. Ask Claude to redraft it.</div>` : ""}
+    const last = (t.messages || []).at(-1), usLast = last && (c.mailboxes || []).some(m => m.toLowerCase() === addrOf(last.from));
+    box.innerHTML = `${j.outdated ? `<div class="warn">${usLast ? "We already wrote again after this draft. Read the thread before you send it." : "A new email arrived after this draft was written. Ask Claude to redraft it."}</div>` : ""}
       <section class="gm" aria-label="Reply">
         <div class="gm-h">Reply<span>${j.auto ? "Drafted by Claude" : "Draft"} · ${esc(r.category || "")}</span></div>
         <div class="gm-f"><span>From</span><span class="v">${esc(t.mailbox || "")}</span></div>
@@ -452,10 +459,11 @@ function confirmSend() {
   if (!to || !body) return toast("To and reply text are needed", true);
   $("#cfMeta").innerHTML = `From <b>${esc(t.mailbox)}</b> → <b>${esc(to)}</b> · “${esc(t.subject)}”`;
   $("#cfBody").textContent = body;
-  const dlg = $("#confirm");
+  const dlg = $("#confirm"), key = S.sel.key, tid = S.sel.tid;   // the email that is on screen now
+  dlg.returnValue = "";   // the browser keeps the last answer: without this, Esc after an earlier "Send now" sent this one too
   dlg.onclose = async () => {
-    if (dlg.returnValue !== "send") return;
-    const key = S.sel.key, tid = S.sel.tid;
+    const go = dlg.returnValue === "send"; dlg.returnValue = "";
+    if (!go || S.sending[tid]) return;
     S.sending[tid] = 1; renderComposer();
     try { await sendNow({client: key, thread_id: tid, to, body, mailbox: t.mailbox, confirm: "SEND"});
       delete S.sending[tid]; S.sent[tid] = Date.now();
@@ -555,7 +563,7 @@ function renderChat() {
     items.push(`<div class="bub me">${esc((r.payload || {}).text)}<span class="qs ${k}">${k === "work" ? '<span class="dots"><i></i><i></i><i></i></span>' : '<span class="clk"></span>'}${txt} · ${sentAt(r.created_at)}</span></div>`); });
   pendingChat.filter(p => p.tid === tid).forEach(p => items.push(`<div class="bub me">${esc(p.q)}<span class="qs wait"><span class="spin"></span>Sending to Claude…</span></div>`));
   if (open.some(r => r.status !== "received") && !S.online)
-    items.push(`<div class="bub w">Claude isn't running on the office PC right now, so the answer comes at the next desk run (7:25 / 1:25) or when someone starts a desk session. Your question is saved.</div>`);
+    items.push(`<div class="bub w">Claude isn't running on the office PC right now, so the answer comes when someone starts a desk session. Your question is saved.</div>`);
   if (!items.length) items.push(`<div class="hint">Ask about this partner, their pages or what to reply. Claude answers here, and one click turns the answer into a new draft.</div>`);
   const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   box.innerHTML = items.join("");
@@ -597,7 +605,7 @@ document.addEventListener("keydown", e => {
   else if (e.key === "s" && S.sel) { e.preventDefault(); skipThis($("#skipTop")); }
   else if (e.key === "/") { e.preventDefault(); $("#searchBox").hidden = false; $("#qSearch").focus(); }
 });
-S.client = new URLSearchParams(location.search).get("c") || "";
+S.client = Shell.keyOf(new URLSearchParams(location.search).get("c") || "");
 Shell.mount("reply", S.client, k => pickClient(k));
 tick(); setInterval(() => { if (!document.hidden) tick(); }, 5000);  // paused while the tab is hidden
 document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });

@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Roboto:wght@400;500&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="auth.js"></script>
-<script src="shell.js?v=4.7"></script>
+<script src="shell.js?v=4.8"></script>
 <script src="tracker-pv.js?v=4"></script>
 <link rel="stylesheet" href="tracker-pv.css?v=4">
 <style>
@@ -129,7 +129,7 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
   const LED = {client_only: "Client-led", client: "Co-led", us: "MaximusLabs-led"};
   const fmtD = d => { if (!d) return ""; const t = new Date(d + "T00:00:00"); return isNaN(t) ? d : t.toLocaleDateString([], {day: "numeric", month: "short", year: "numeric"}); };
   // One side of an exchange from the worker's daily page check (the same rule as metrics.side in the worker)
-  const SIDE_T = {live: "Live", live_unconfirmed: "Live (not rechecked)", missing: "No link", mention: "Named, no link", blocked: "Page blocked", unchecked: "Not checked"};
+  const SIDE_T = {live: "Live", live_unconfirmed: "Live (not rechecked)", missing: "No link", mention: "Named, no link", blocked: "Page blocked", unchecked: "Not checked", owed: "Not live yet"};
   const sideOf = (chk, w) => { const v = (chk || {})[w]; if (v === "ok") return "live"; if (v === "unreachable") return chk[w + "_ok_at"] ? "live_unconfirmed" : "blocked";
     return v == null || v === "" || v === "-" ? "unchecked" : v === "mentioned" ? "mention" : "missing"; };
   const isLive = s => s === "live" || s === "live_unconfirmed";
@@ -202,7 +202,7 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     for (const x of xrows || []) { dates[xk(x)] = x; (byPartner[x.partner] = byPartner[x.partner] || []).push(x); }
     for (const x of site.exchanges || []) {
       const t = urls(x.their_url), o = urls(x.our_url), n = Math.max(1, t.length, o.length);
-      const ts = x.check ? sideOf(x.check, "their") : "", os = x.check ? sideOf(x.check, "our") : "";
+      const ts = x.check ? sideOf(x.check, "their") : "", os = x.check ? (o.length ? sideOf(x.check, "our") : "owed") : "";
       const dx = dates[xk(x)] || ((byPartner[x.partner] || []).length === 1 ? byPartner[x.partner][0] : {});
       for (let i = 0; i < n; i++) pairs.push({our: o[i] || "", their: t[i] || "", ourAll: o.length === 1 ? o[0] : "", theirAll: t.length === 1 ? t[0] : "",
         partner: x.partner, live: x.live || "", month: x.month || "", origin: x.origin || "",
@@ -277,7 +277,8 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
       r[iC] = to; if (h[0] === "Client") delete cache[key]; else delete cache.all;   // the other sheet reads it again
       render(); const row = [...document.querySelectorAll("#wrap tbody tr")].find(x => x.firstElementChild.textContent === String(n));
       if (row) { const td = row.querySelector(`td[data-c="${st.head.indexOf("Channel")}"]`); if (td) td.classList.add("sel"); }
-      $("cell").innerHTML = `<b>${esc(r[iD])}</b>Channel is now ${to}. It is stored for everyone at the next update.`; chanButton(n); };
+      $("cell").innerHTML = `<b>${esc(r[iD])}</b>Channel is now ${to}. It is stored for everyone at the next update.`; chanButton(n);
+      b.disabled = true; setTimeout(() => { b.disabled = false; }, 1500); };   // a double click must not switch it back
   }
   async function load() {  // the client is picked in the left sidebar
     const tok = ++st.tok;
@@ -385,8 +386,12 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
       if (st.stage !== "All") list = list.filter(x => x.r[iStage] === st.stage);
     } else $("stchips").innerHTML = "";
     if (!st.sort && iFirst >= 0) list.sort((a, b) => String(b.r[iFirst] || b.r[iAdd] || "").localeCompare(String(a.r[iFirst] || a.r[iAdd] || "")));
-    if (st.sort) { const [c, d] = st.sort; list.sort((a, b) => { const x = String(txt(a.r[c]) ?? ""), y = String(txt(b.r[c]) ?? ""), nx = parseFloat(x), ny = parseFloat(y);
-      return (!isNaN(nx) && !isNaN(ny) ? nx - ny : x.localeCompare(y)) * d; }); }
+    if (st.sort) { const [c, d] = st.sort; const val = r => { const v = String(txt(r[c]) ?? "").trim();   // a whole number, a date (2026-12-01 or 1 Dec 2026), else text
+        if (/^-?[\d,]*\.?\d+\s*%?$/.test(v)) return parseFloat(v.replace(/,/g, ""));
+        if (/^\d{4}-\d\d-\d\d/.test(v) || /^\d{1,2} [A-Z][a-z]{2,8},? \d{4}$/.test(v)) { const t = Date.parse(v); if (!isNaN(t)) return t; }
+        return v; };
+      list = list.map(x => ({...x, v: val(x.r)})).sort((a, b) => a.v === "" || b.v === "" ? (a.v === "") - (b.v === "")   // empty cells stay at the end
+        : (typeof a.v === "number" && typeof b.v === "number" ? a.v - b.v : typeof a.v !== typeof b.v ? (typeof a.v === "number" ? -1 : 1) : a.v.localeCompare(b.v)) * d); }
     const WCOL = {"Our article": 190, "Partners added": 105, "Partner": 130, "Blurb on their page (about us)": 360, "Blurb on our page (about them)": 360, "Blog we sent": 320, "Blog accepted": 280, "Published": 320};
     const w = head.map(h => WCOL[h] || (WIDE.test(h) ? 260 : MID.test(h) ? 160 : 120));
     const cell = (v, ci) => { v = v ?? "";
@@ -416,9 +421,10 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
     e.preventDefault(); const v = a.dataset.v; if (v === st.view) return;
     st.view = v; st.sort = null; st.rows = null; st.art = null; history.pushState({v, c: st.client}, "", urlFor()); load(); });
   addEventListener("popstate", () => { const u = fromUrl(), cl = u.client !== st.client;
-    st.view = u.view; st.client = u.client; st.sort = null; st.rows = null; st.art = null; if (cl && Shell.setClient) Shell.setClient(st.client); load(); });
+    st.view = u.view; st.client = u.client; st.sort = null; st.rows = null; st.art = null; if (cl) { st.q = ""; st.stage = "All"; $("q").value = ""; if (Shell.setClient) Shell.setClient(st.client); } load(); });
   // client picked in the sidebar: the shell rewrites the URL to ?c=…; keep the current view in it
-  Shell.mount("tracker", st.client, k => { st.client = k; st.sort = null; st.rows = null; st.art = null; history.replaceState(null, "", urlFor()); load(); });
+  const fresh = () => { st.q = ""; st.stage = "All"; $("q").value = ""; };   // another client starts without the old search and stage
+  Shell.mount("tracker", st.client, k => { st.client = k; fresh(); st.sort = null; st.rows = null; st.art = null; history.replaceState(null, "", urlFor()); load(); });
   load();
 })();
 </script>

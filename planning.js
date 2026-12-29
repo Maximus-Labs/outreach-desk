@@ -9,7 +9,7 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const fmtD = d => { const t = new Date(d + "T00:00:00"); return isNaN(t) ? d : t.toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short"}); };
   const fmtT = t => t ? new Date(t).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) : "";
-  let key = new URLSearchParams(location.search).get("c");
+  let key = Shell.keyOf(new URLSearchParams(location.search).get("c") || "luca");   // ?c=oliv and ?c=oliv-ai
   if (!CLIENTS[key]) key = "luca";
   const st = {plan: {}, store: "unknown", trackers: {}, sites: {}, site: null};
 
@@ -139,7 +139,7 @@
       const iA = ix("apollo account"), iE = ix("email sent"), iR = ix("replied"), g = (r, i) => i < 0 ? "" : String(r[i] ?? "").trim();
       rows.forEach(r => { if (g(r, iA)) apo++; if (/^y/i.test(g(r, iE))) sent++; if (/^y/i.test(g(r, iR))) rep++; }); }
     const site = (st.sites[CLIENTS[key][1]] || {}).rows || {};
-    if (!sent && !rep) { sent = site.companies_reached ?? 0; rep = site.replies ?? 0; }
+    if (site.companies_reached != null) { sent = site.companies_reached; rep = site.replies ?? rep; }   // the same numbers as Monitoring
     const rows = [
       row("Ahrefs", "Backlink and keyword exports", sum(/ahrefs/i, comp)),
       row("Ahrefs competitive analysis", "Competitor backlinks", sum(comp)),
@@ -165,7 +165,8 @@
   (async () => {
     await Shell.mount("planning", key, k => { if (!CLIENTS[k]) return; key = k; history.replaceState(null, "", "?c=" + k); show(); });
     const me = window.__me || {};
-    if (me.role !== "admin") { if (me.role === "client") location.replace("client.html"); return; }  // internal page: admins only
+    if (me.role !== "admin") { if (me.role === "client") location.replace("client.html");
+      else { $("banner").hidden = false; $("banner").textContent = "Only admins can open Planning. Ask an admin to change your access under Settings."; } return; }  // internal page: admins only
     try { await loadShared(); } catch (e) { $("banner").hidden = false; $("banner").textContent = "Could not load data: " + (e.message || e); }
     show();
   })();

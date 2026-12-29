@@ -272,7 +272,8 @@ td.pgrp { vertical-align: top; border-right: 1px solid var(--line) } td.pgrp sma
 .cal-day { font: inherit; background: transparent; border: 1px solid transparent; border-radius: 10px; padding: 6px 2px 7px; min-height: 52px; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--text); cursor: pointer }
 .cal-day:hover { background: var(--raised) }
 .cal-day .n { font-size: 13.5px; font-weight: 500; line-height: 1 }
-.cal-day .c { display: flex; gap: 6px; font-family: var(--mono); font-size: 11.5px; line-height: 1; min-height: 11px }
+.cal-day { min-width: 0 }
+.cal-day .c { display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%; gap: 3px 6px; font-family: var(--mono); font-size: 11.5px; line-height: 1; min-height: 11px }
 .cal-day .c .s { color: var(--sky) }
 .cal-day .c .r { color: var(--good) }
 .cal-day .c .f, .cal-foot .f, .daybox .f, .ov-num.f { color: #f5a524 }
@@ -282,6 +283,7 @@ td.pgrp { vertical-align: top; border-right: 1px solid var(--line) } td.pgrp sma
 .cal-day.future, .cal-day.future:hover { color: var(--text3); opacity: .45; cursor: default; background: transparent }
 .cal-day.blank { visibility: hidden }
 .cal-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; font-size: 12.5px; color: var(--text3); border-top: 1px solid var(--line-soft, var(--line)); padding-top: 10px }
+.cal-note { flex-basis: 100%; font-size: 11.5px; color: var(--text3) }
 .cal-foot b { font-family: var(--mono); font-weight: 500 }
 .cal-foot .s { color: var(--sky) } .cal-foot .r { color: var(--good) }
 .daybox { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 18px; display: grid; gap: 12px }
@@ -458,7 +460,7 @@ table.led td.muted { color: var(--text3) }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="auth.js"></script>
-<script src="shell.js?v=4.7"></script>
+<script src="shell.js?v=4.8"></script>
 <script src="drgrowth.js?v=1" defer></script>
 </head>
 <body>
@@ -513,8 +515,7 @@ table.led td.muted { color: var(--text3) }
 <script>
 (() => {
   const MODE = new URLSearchParams(location.search).get("c") ? "client" : "team";            // "team" (Home) or "client" (one client's page)
-  const DATA = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTPvpCzNxY6EJTCITdki-rIhAjDDUWakWFoq3HKMncW32sa2dBgDJAx_dUv00aH2WbNy99NmtJoQNyT/pub?gid=1776067897&single=true&output=csv";            // the published Site tab (CSV, one cell holding the JSON)
-  const SLUG = new URLSearchParams(location.search).get("c") || "";
+  const SLUG = Shell.slugOf(new URLSearchParams(location.search).get("c") || "");
   const BASE = "/desk";            // the site's path prefix ("/desk" on GitHub Pages, "" at a domain root)
   const THRESHOLD = 30;
   const $ = id => document.getElementById(id);
@@ -614,8 +615,11 @@ table.led td.muted { color: var(--text3) }
     blocked: ["xs-q", "Page blocked"], unchecked: ["xs-un", "Not checked"] };
   const sideOf = (chk, w) => { const v = (chk || {})[w]; if (v === "ok") return "live"; if (v === "unreachable") return chk[w + "_ok_at"] ? "live_unconfirmed" : "blocked";
     return v == null || v === "" || v === "-" ? "unchecked" : v === "mentioned" ? "mention" : "missing"; };
-  const sidePill = (x, w) => { if (!x.check) return null; const [cls, t] = SIDES[sideOf(x.check, w)];
-    return el("span", { class: "xside " + cls, title: x.check.at ? `${w === "their" ? "Their page" : "Our page"} checked ${String(x.check.at).slice(0, 10)}` : "", text: t }); };
+  const stateOf = (x, w) => w === "our" && !x.our_url ? ["xs-q", "Not live yet"] : SIDES[sideOf(x.check, w)];
+  const sideText = (x, w) => x.check ? stateOf(x, w)[1] : "";
+  const sidePill = (x, w) => { if (!x.check) return null; const [cls, t] = stateOf(x, w);
+    return el("span", { class: "xside " + cls, title: (x.check.at ? `${w === "their" ? "Their page" : "Our page"} checked ${String(x.check.at).slice(0, 10)}` : "")
+      + (x.check[w + "_code"] ? ". The site refuses automatic visits; it opens in a browser." : ""), text: t }); };
 
   // Small overlay listing companies (domain, first names under it, "N people" when more than one).
   function overlay(title, groups, foot, catOfCo) {
@@ -688,7 +692,7 @@ table.led td.muted { color: var(--text3) }
     const ex = exL.length ? { swaps: exL.reduce((a, x) => a + Math.max(1, nUrl(x.their_url), nUrl(x.our_url)), 0), companies: new Set(exL.map(x => x.partner)).size }
       : (c.exchange || { companies: 0, swaps: 0 });
     const xs = c.exchange_split && typeof c.exchange_split.their === "number" ? c.exchange_split : null;   // the daily check of both pages
-    const recv = () => overlay(`Emails received · ${n(c.replies)} companies`, c.ov_received || [], `${c.reply_people || 0} people from ${n(c.replies)} companies`, coCat(c));
+    const recv = () => overlay(`Emails received · ${n(c.replies)} companies`, c.ov_received || [], "Every company that answered a link-exchange email, with where it stands now", coCat(c));
     const openOv = () => overlay(`Open threads · ${(c.ov_open || []).length} companies`, c.ov_open || [], "Sorted by where each conversation stands", coCat(c));
     // Needs our reply: ONE source, the worker's per-company list (rebuilt after every mail check, 3 times a day), always companies
     const replyOv = () => overlay(`Needs our reply · ${(c.list_reply || []).length} companies`, c.ov_reply || [],
@@ -834,7 +838,8 @@ table.led td.muted { color: var(--text3) }
         grid,
         el("div", { class: "cal-foot" },
           el("span", { title: `${ss} first emails, ${sf} follow-ups` }, pretty(sel) + ": ", ...pair(ss + sf, sr, 0, true)),
-          el("span", { title: `${ms} first emails, ${mf} follow-ups` }, "This month: ", ...pair(ms + mf, mr, 0, true)))));
+          el("span", { title: `${ms} first emails, ${mf} follow-ups` }, `${MON[m - 1]}: `, ...pair(ms + mf, mr, 0, true)),
+          el("small", { class: "cal-note", text: "A company counts on every day it wrote." }))));
     };
     draw(); onPick(sel);
   }
@@ -944,6 +949,7 @@ table.led td.muted { color: var(--text3) }
       put(x.company, x.stage === "Link live" ? "live" : x.stage === "Agreed, awaiting link" ? "agreed" : /paid only|wants payment/i.test(w) || x.type === "Paid" ? "paid"
         : /DR\/DA/i.test(w) ? "bar" : /out of office|bounced/i.test(w) ? "away" : /declined|not a fit/i.test(w) ? "declined" : "talks", x.reason);
     }
+    for (const x of c.ov_received || []) if (x.k) best[x.company] = x.k === "hold" ? "away" : x.k;   // the worker's own group: the pop-up always adds up to the card
     const f = co => best[co] || "talks"; f.why = co => why[co] || ""; return f; };
 
   function perf(box, trend, outs) {   // outs: [{outcomes, client}] for the Replies box when the data has no per-day kinds
@@ -1115,7 +1121,7 @@ table.led td.muted { color: var(--text3) }
     return gs.flatMap(g => g.map((x, i) => ({ ...x, _i: i, _n: g.length })));
   };
   const VIEWS = [
-    { key: "completed", label: "Completed", hint: "Each partner, the page that lists us, and the page where we listed them. Both pages are checked for the link every day.",
+    { key: "completed", label: "Completed", hint: "Each partner whose page lists us, and the page where we listed them (\"Not live yet\" when we still owe it). Both pages are checked for the link every day.",
       head: ["Partner", "DR", "Led by", "Their page (lists us)", "Our page (lists them)", "Live since"], empty: "No completed link exchanges yet.",
       rows: exPairs, row: x => [x._i ? null : el("td", { class: "partner pgrp", rowspan: String(x._n) }, el("span", { text: x.partner }),
           x._n > 1 ? el("small", { text: `${x._n} exchanges` }) : null), x._i ? null : drCell(x.partner, { rowspan: String(x._n) }),
@@ -1178,8 +1184,8 @@ table.led td.muted { color: var(--text3) }
     };
     $("copy-ex").onclick = async () => {
       const cellv = v => String(v || "").replace(/[\t\n]+/g, " ");
-      const tsv = [["Partner", "DR", "Their page (lists us)", "Their date", "Our page (lists them)", "Our date", "Live since"].join("\t"),
-        ...exPairs(c).map(x => [x.partner, drOf(x.partner), x.their_url, x.their_date, x.our_url, x.our_date, x.live].map(cellv).join("\t"))].join("\n");
+      const tsv = [["Partner", "DR", "Led by", "Their page (lists us)", "Their side", "Their date", "Our page (lists them)", "Our side", "Our date", "Live since"].join("\t"),
+        ...exPairs(c, ledF).map(x => [x.partner, drOf(x.partner), (ORIGIN[x.origin] || [""])[0], x.their_url, sideText(x, "their"), x.their_date, x.our_url, sideText(x, "our"), x.our_date, x.live].map(cellv).join("\t"))].join("\n");
       const b = $("copy-ex");
       try { await navigator.clipboard.writeText(tsv); }
       catch (e) { const t = el("textarea", {}); t.value = tsv; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); }
@@ -1241,8 +1247,10 @@ table.led td.muted { color: var(--text3) }
   const loadLedger = async () => { try { await window.whenAuthed; const { data } = await SB.from("desk_state").select("value").eq("key", "ledger").maybeSingle();
     return (data && data.value && data.value.days) || {}; } catch (e) { return {}; } };
   const attachLedger = (d, days) => {
+    const first = Object.keys(days || {}).sort()[0];
     for (const c of d.clients || []) {
       const k = Shell.keyOf(c.slug); c.days = c.days || {}; c._received = {};
+      if (first) for (const [day, v] of Object.entries(c.days)) if (day >= first && Array.isArray(v)) v[1] = 0;   // one definition: a day without a name in the ledger had no reply
       for (const [day, per] of Object.entries(days || {})) {
         const cos = (per || {})[k] || [];
         c._received[day] = cos;

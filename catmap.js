@@ -122,14 +122,15 @@ window.CatMap = (() => {
       return {...d, auto, box: man && ok(man) ? man : auto.id, manual: !!(man && ok(man))}; });
   }
   async function saveAssign(dom, to) {
-    const {data: cur, error: e1} = await SB.from("planning").select("data").eq("client", S.key).maybeSingle();
+    const key = S.key;   // the client this move belongs to, even when the person opens another client while it saves
+    const {data: cur, error: e1} = await SB.from("planning").select("data").eq("client", key).maybeSingle();
     if (e1) throw e1;
     const data = (cur && cur.data) || {}, a = {...(data.catmap_assign || {})};
     if (to == null) delete a[dom]; else a[dom] = to;
     data.catmap_assign = a;
-    const {error} = await SB.from("planning").upsert({client: S.key, data, updated_at: new Date().toISOString(), updated_by: (window.__me || {}).email || ""}, {onConflict: "client"});
+    const {error} = await SB.from("planning").upsert({client: key, data, updated_at: new Date().toISOString(), updated_by: (window.__me || {}).email || ""}, {onConflict: "client"});
     if (error) throw error;
-    S.assign = a;
+    if (S.key === key) S.assign = a;
   }
 
   // ---------- drawing ----------
@@ -295,10 +296,11 @@ window.CatMap = (() => {
   async function move(dom, to) {
     const d = S.doms.find(x => x.dom === dom); if (!d) return;
     const target = to && to !== d.auto.id ? to : null;  // moving back to its automatic box clears the hand placement
-    const prev = {box: d.box, manual: d.manual};
+    const prev = {box: d.box, manual: d.manual}, key = S.key;
     d.box = target || d.auto.id; d.manual = !!target; draw();
-    try { await saveAssign(dom, target); flash(`${dom} → ${nameOf(d.box, true)}${target ? "" : " (automatic)"}`); }
-    catch (e) { d.box = prev.box; d.manual = prev.manual; draw(); alert("Not saved: " + (e.message || e)); }
+    const done = `${dom} → ${nameOf(d.box, true)}${target ? "" : " (automatic)"}`;   // read now: another client may be open when the save ends
+    try { await saveAssign(dom, target); flash(done); }
+    catch (e) { d.box = prev.box; d.manual = prev.manual; if (S.key === key) draw(); alert("Not saved: " + (e.message || e)); }
   }
   function flash(t) { const f = $("cmFlash"); f.textContent = t; f.hidden = false; clearTimeout(f._t); f._t = setTimeout(() => f.hidden = true, 2600); }
 

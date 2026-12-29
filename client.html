@@ -56,9 +56,9 @@ td.d{font-family:var(--mono);white-space:nowrap;color:var(--text2)}
   <div class="kpi"><span>Exchanges</span><b id="k3">–</b><small id="k3s"></small></div>
 </div>
 <section class="panel" aria-labelledby="h-act"><div class="ph"><h2 id="h-act">Daily activity</h2><div class="legend"><span><i style="background:var(--acc)"></i>Emails sent</span><span><i style="background:var(--yes)"></i>Replies</span></div></div><div id="chart"></div></section>
-<section class="panel" aria-labelledby="h-ex"><div class="ph"><h2 id="h-ex">Live exchanges</h2><span id="ex-note">Both pages published</span></div><div class="scroll" id="ex-wrap"><table><thead><tr><th>Partner</th><th>DR</th><th>Led by</th><th>Date</th><th>Their page (lists you)</th><th>Your page (lists them)</th></tr></thead><tbody id="ex"></tbody></table></div></section>
+<section class="panel" aria-labelledby="h-ex"><div class="ph"><h2 id="h-ex">Live exchanges</h2><span id="ex-note">Partner pages that link to you</span></div><div class="scroll" id="ex-wrap"><table><thead><tr><th>Partner</th><th>DR</th><th>Led by</th><th>Date</th><th>Their page (lists you)</th><th>Your page (lists them)</th></tr></thead><tbody id="ex"></tbody></table></div></section>
 <section class="panel" aria-labelledby="h-cv"><div class="ph"><h2 id="h-cv">Conversations</h2><span id="cv-note">Companies discussing an exchange</span></div><div class="wrap" id="cv-wrap"><table><thead><tr><th>Company</th><th>Status</th><th>Last update</th></tr></thead><tbody id="cv"></tbody></table></div></section>
-<p class="foot">Prepared by MaximusLabs. Updated twice a day, at about 8:00 and 16:00 IST.<span id="back"></span> · <a href="#" id="out">Sign out</a></p>
+<p class="foot">Prepared by MaximusLabs. Updated 3 times a day, at about 10:00, 14:00 and 17:00 IST.<span id="back"></span> · <a href="#" id="out">Sign out</a></p>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -69,7 +69,11 @@ const short = d => `${+d.slice(8, 10)} ${MON[+d.slice(5, 7) - 1]}`;
 const firstCell = t => { if (t[0] !== '"') return t.split(/[,\n]/)[0]; let o = "", i = 1; for (; i < t.length; i++) { if (t[i] === '"') { if (t[i + 1] === '"') { o += '"'; i++; } else break; } else o += t[i]; } return o; };
 let DRS = {};   // partners' Domain Rating, from this client's own site row in Supabase (worker writes rows.dr)
 const drOf = d => { const v = DRS[String(d || "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0]]; return v == null ? "–" : String(v); };
-const link = u => u ? el("a", { href: u, rel: "noopener" , target: "_blank", text: u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") }) : el("span", { class: "empty", text: "–" });
+const link1 = u => el("a", { href: u, rel: "noopener" , target: "_blank", text: u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") });
+const link = (v, none) => { const us = String(v || "").split(/\s*\n+\s*/).filter(u => /^https?:\/\//i.test(u));   // a cell can hold more than one page
+  return us.length ? el("span", {}, ...us.flatMap((u, i) => i ? [el("br"), link1(u)] : [link1(u)])) : el("span", { class: "empty", text: none || "–" }); };
+// their page links the client today (or did at the last visit, when the site refuses automatic visits); same rule as the desk
+const theirLive = x => !x.check || x.check.their === "ok" || (x.check.their === "unreachable" && !!x.check.their_ok_at);
 const addDays = (d, k) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + k); return t.toISOString().slice(0, 10); };
 
 function chart(days, start) {
@@ -93,13 +97,15 @@ function chart(days, start) {
 }
 
 function render(c) {
+  c.exchanges = (c.exchanges || []).filter(theirLive);
   document.title = `${c.name} outreach`;
   $("title").textContent = `${c.name} · Link-exchange outreach`;
   $("sub").textContent = "Prepared by MaximusLabs" + (c.started ? ` · outreach started ${pretty(c.started)}` : "");
   $("upd").textContent = `Updated ${c.updated} IST`;
   $("k1").textContent = c.emails; $("k1s").textContent = `${c.companies_reached} companies reached`;
   $("k2").textContent = c.replies;
-  $("k3").textContent = c.exchanges.length; $("k3s").textContent = `live · ${c.agreed} agreed and on the way`;
+  $("k3").textContent = c.exchanged ?? new Set(c.exchanges.map(x => x.partner)).size;
+  $("k3s").textContent = "partners link to you" + (c.agreed ? ` · ${c.agreed} more agreed` : "");
   chart(c.days || {}, c.started);
   const ORIGIN = { client_only: ["Client-led", "client", "Your team did this exchange end to end."],
     client: ["Co-led", "co", "Your team started it; MaximusLabs finished it."],
@@ -115,8 +121,8 @@ function render(c) {
       i ? null : el("td", { class: "drc", rowspan: String(g.rows.length), "data-l": "DR", title: "Domain Rating (Ahrefs)" }, el("span", { class: "drv", text: drOf(g.p) })),
       i ? null : el("td", { class: "led", rowspan: String(g.rows.length), "data-l": "Led by" }, ORIGIN[g.rows[0].origin] ? el("span", { class: `otag ${ORIGIN[g.rows[0].origin][1]}`, text: ORIGIN[g.rows[0].origin][0], title: ORIGIN[g.rows[0].origin][2] }) : "–"),
       el("td", { class: "d", "data-l": "Date", text: x.live ? pretty(x.live) : (x.month || "Earlier") }),
-      el("td", { "data-l": "Their page (lists you)" }, link(x.their_url)), el("td", { "data-l": "Your page (lists them)" }, link(x.our_url)))))
-    : [el("tr", {}, el("td", { colspan: "6", class: "empty", text: "None yet. Exchanges appear here once both pages are published." }))]));
+      el("td", { "data-l": "Their page (lists you)" }, link(x.their_url)), el("td", { "data-l": "Your page (lists them)" }, link(x.our_url, "Not live yet")))))
+    : [el("tr", {}, el("td", { colspan: "6", class: "empty", text: "None yet. A partner appears here once their page links to you." }))]));
   requestAnimationFrame(() => {   // show five exchanges; scroll for the rest
     const w = $("ex-wrap"), rs = [...w.querySelectorAll("tbody tr")];
     if (rs.length > 5) { w.style.maxHeight = (w.querySelector("thead").offsetHeight + rs.slice(0, 5).reduce((a, r) => a + r.offsetHeight, 0) + 2) + "px"; $("ex-note").textContent = `${rs.length} live with ${groups.length} partners${c.exchanges.some(x => ORIGIN[x.origin]) ? ` (Client-led ${cnt("client_only")} · Co-led ${cnt("client")} · MaximusLabs-led ${cnt("us")})` : ""} · scroll for more`; }
