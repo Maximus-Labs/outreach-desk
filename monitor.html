@@ -460,8 +460,8 @@ table.led td.muted { color: var(--text3) }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="auth.js"></script>
-<script src="shell.js?v=4.8"></script>
-<script src="drgrowth.js?v=1" defer></script>
+<script src="shell.js?v=4.9"></script>
+<script src="drgrowth.js?v=2" defer></script>
 </head>
 <body>
 <div class="shell">
@@ -1274,7 +1274,7 @@ table.led td.muted { color: var(--text3) }
       nav(d);
       if (MODE === "team") return renderTeam(d);
       const c = d.clients.find(x => x.slug === SLUG);
-      if (!c && Shell.noData(SLUG)) return;   // e.g. Fundwell: the shell shows its "no data yet" view
+      if (!c && Shell.noData(SLUG)) return;   // a client in the shell's NODATA list: the shell shows its "no data yet" view
       if (!c) throw new Error("no client");
       renderClient({ client: c, updated: d.updated });
     })

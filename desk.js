@@ -72,7 +72,7 @@ const when = ts => { if (!ts) return ""; const d = toDate(ts); if (isNaN(d)) ret
   return isToday(d) ? d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hour12: false}) : `${d.getDate()} ${MON[d.getMonth()]}`; };
 const whenLong = ts => { if (!ts) return ""; const d = toDate(ts); if (isNaN(d)) return String(ts);
   return (isToday(d) ? "Today " : `${d.getDate()} ${MON[d.getMonth()]} `) + d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hour12: false}); };
-const LOGO = {oliv: "oliv.ai", easywebinar: "easywebinar.com", versatile: "versatile.club", luca: "ask-luca.com", maximuslabs: "maximuslabs.ai", teamvoy: "teamvoy.com"};
+const LOGO = {oliv: "oliv.ai", easywebinar: "easywebinar.com", versatile: "versatile.club", luca: "ask-luca.com", maximuslabs: "maximuslabs.ai", teamvoy: "teamvoy.com", fundwell: "fundwell.com"};
 const logo = (key, name) => LOGO[key] ? `<span class="lg"><img src="https://www.google.com/s2/favicons?domain=${LOGO[key]}&sz=64" alt="" onerror="this.replaceWith(document.createTextNode('${esc((name || key)[0])}'))"></span>`
   : `<span class="lg">${esc((name || key || "?")[0])}</span>`;
 // the status line on each row (colour follows the status automatically)
@@ -113,7 +113,7 @@ async function tick() {
     for (const tid of Object.keys(S.jobs)) if (S.jobs[tid].status === "sending" && !next[tid]) toast("Sent · " + (S.jobs[tid].subject || ""));
     S.jobs = next;
     const [ov, chat, cl, mc] = await Promise.all([api("/api/overview"), snap("chat"), S.clients.length ? null : snap("clients"), snap("mail_counts")]);
-    S.overview = ov; S.chat = chat || []; if (cl) S.clients = cl;
+    S.overview = withClients(ov, cl || S.clients); S.chat = chat || []; if (cl) S.clients = cl;
     S.mc = mc && mc.at ? mc : null;  // one source: the cloud mail counts, whatever their age (the banner warns when old)
     mailWarn(mc);
     await loadQueue();
@@ -122,6 +122,11 @@ async function tick() {
       if (sig !== S.threadSig || (S.thread && S.thread.loading)) openThread(S.sel.key, S.sel.tid, true); else renderChat(); }
     S.lastOk = new Date(); setSync(true);
   } catch (e) { console.error("refresh failed", e); setSync(false, e); }
+}
+// every client of desk_state "clients" (kept by the update program) is on the desk, also one the old overview never had
+function withClients(ov, list) {
+  const old = (ov && ov.clients) || [], by = Object.fromEntries(old.map(c => [c.key, c]));
+  return {...ov, clients: list && list.length ? list.map(c => ({...by[c.key], ...c})) : old};
 }
 // amber note on the header when the cloud mail check failed or missed one of its 3 daily times (shell.js missedUpdate)
 function mailWarn(mc) {

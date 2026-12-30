@@ -4,7 +4,8 @@
   const CLIENTS = {  // key: [name, Monitoring slug, domain]
     luca: ["Luca", "luca", "ask-luca.com"], easywebinar: ["EasyWebinar", "easywebinar", "easywebinar.com"],
     versatile: ["Versatile Club", "versatile-club", "versatile.club"], oliv: ["Oliv AI", "oliv-ai", "oliv.ai"],
-    maximuslabs: ["MaximusLabs", "maximuslabs", "maximuslabs.ai"], teamvoy: ["Teamvoy", "teamvoy", "teamvoy.com"]};
+    maximuslabs: ["MaximusLabs", "maximuslabs", "maximuslabs.ai"], teamvoy: ["Teamvoy", "teamvoy", "teamvoy.com"],
+    fundwell: ["Fundwell", "fundwell", "fundwell.com"]};
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const fmtD = d => { const t = new Date(d + "T00:00:00"); return isNaN(t) ? d : t.toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short"}); };

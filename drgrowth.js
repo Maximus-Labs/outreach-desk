@@ -3,7 +3,8 @@
 (() => {
   const KEYS = {  // Monitoring slug -> [dr key, domain]
     "luca": ["luca", "ask-luca.com"], "easywebinar": ["easywebinar", "easywebinar.com"], "versatile-club": ["versatile", "versatile.club"],
-    "oliv-ai": ["oliv", "oliv.ai"], "maximuslabs": ["maximuslabs", "maximuslabs.ai"], "teamvoy": ["teamvoy", "teamvoy.com"]};
+    "oliv-ai": ["oliv", "oliv.ai"], "maximuslabs": ["maximuslabs", "maximuslabs.ai"], "teamvoy": ["teamvoy", "teamvoy.com"],
+    "fundwell": ["fundwell", "fundwell.com"]};
   const slug = new URLSearchParams(location.search).get("c") || "";
   if (!KEYS[slug]) return;
   const [key, dom] = KEYS[slug];

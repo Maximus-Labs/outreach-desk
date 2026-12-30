@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Roboto:wght@400;500&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="auth.js"></script>
-<script src="shell.js?v=4.8"></script>
+<script src="shell.js?v=4.9"></script>
 <script src="tracker-pv.js?v=4"></script>
 <link rel="stylesheet" href="tracker-pv.css?v=4">
 <style>
@@ -111,7 +111,7 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
 (() => {
   const CLIENTS = [["easywebinar", "EasyWebinar", "1_0gHZv27cmvSdR9MMBJUSAv8eqo6KBOVbyRNSlkthSE"], ["versatile", "Versatile Club", "1cNGwbq32eh_7M3t3u7WN8TNu-U1fvvASmHtUu510p2Y"],
     ["luca", "Luca", "1zdglSyUcXh6HYAFX-NGmwDeK2t_YqRYVupb1wGyE0dI"], ["oliv", "Oliv AI", "119twAtexdwBFtTzVKTbayZSt_6OyN6qzfikSv0RjCqI"],
-    ["maximuslabs", "MaximusLabs", ""], ["teamvoy", "Teamvoy", ""]];
+    ["maximuslabs", "MaximusLabs", ""], ["teamvoy", "Teamvoy", ""], ["fundwell", "Fundwell", "1Q1iw0cczcWez8c_InxS9-1rhfiAqXULt2OnA1ntk2kM"]];
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const col = n => { let s = ""; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
@@ -125,7 +125,7 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
   const STAGES = ["Outreached", "Replied", "Accepted", "Article live", "Not sent"];
   const STCLS = {"Article live": "live", "Accepted": "acc", "Replied": "rep", "Outreached": "out", "Not sent": "no"};
   const FIRST = ["Domain", "Client", "Stage", "Reply outcome", "Channel", "Follow-ups", "First emailed", "Last emailed", "DR", "URL citations", "Brand mentions"];
-  const SLUG = {easywebinar: "easywebinar", versatile: "versatile-club", luca: "luca", oliv: "oliv-ai", maximuslabs: "maximuslabs", teamvoy: "teamvoy"};
+  const SLUG = {easywebinar: "easywebinar", versatile: "versatile-club", luca: "luca", oliv: "oliv-ai", maximuslabs: "maximuslabs", teamvoy: "teamvoy", fundwell: "fundwell"};
   const LED = {client_only: "Client-led", client: "Co-led", us: "MaximusLabs-led"};
   const fmtD = d => { if (!d) return ""; const t = new Date(d + "T00:00:00"); return isNaN(t) ? d : t.toLocaleDateString([], {day: "numeric", month: "short", year: "numeric"}); };
   // One side of an exchange from the worker's daily page check (the same rule as metrics.side in the worker)
@@ -283,12 +283,11 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fi
   async function load() {  // the client is picked in the left sidebar
     const tok = ++st.tok;
     chanButton(null);
-    const all = !CLIENTS.some(x => x[0] === st.client) && st.client !== "fundwell";
+    const all = !CLIENTS.some(x => x[0] === st.client);
     const c = CLIENTS.find(x => x[0] === st.client) || ["all", "All clients", ""];
     document.querySelector(".sheet").classList.toggle("articles", st.view === "articles");
     document.querySelector(".sheet").classList.toggle("prompts", st.view === "prompts");
     paintTabs(c);
-    if (st.client === "fundwell") { $("wrap").innerHTML = '<div class="msg">Fundwell has no outreach data yet.</div>'; $("count").textContent = ""; return; }
     if (st.view === "prompts") return loadPrompts(c, all, tok);
     if (st.view === "articles") { if (!all) return loadArticles(c, tok); $("stchips").innerHTML = ""; $("count").textContent = "";
       $("wrap").innerHTML = '<div class="msg">Pick a client in the sidebar to see its articles.</div>'; return; }

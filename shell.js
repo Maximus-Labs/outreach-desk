@@ -4,11 +4,11 @@
   const CLIENTS = [  // key (Reply / Tracker), slug (Monitoring), name
     ["versatile", "versatile-club", "Versatile Club"], ["easywebinar", "easywebinar", "EasyWebinar"], ["luca", "luca", "Luca"],
     ["maximuslabs", "maximuslabs", "MaximusLabs"], ["oliv", "oliv-ai", "Oliv"], ["teamvoy", "teamvoy", "Teamvoy"], ["fundwell", "fundwell", "Fundwell"]];
-  const NODATA = new Set(["fundwell"]);  // clients on the rail with no outreach data yet: a muted "no data yet" view
+  const NODATA = new Set([]);  // keys of clients on the rail with no outreach data yet: a muted "no data yet" view (Fundwell has data since 30 Dec 2026)
   const PAGES = [["monitoring", "monitor.html", "Monitoring", "mon", "Monitor"], ["reply", "desk.html", "Reply", "mail", "Reply"], ["tracker", "tracker.html", "Outreach tracker", "list", "Tracker"],
     ["planning", "planning.html", "Planning", "plan", "Planning"], ["settings", "settings.html", "Settings", "gear"]];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-  const LOGO = {oliv: "oliv.ai", easywebinar: "easywebinar.com", versatile: "versatile.club", luca: "ask-luca.com", maximuslabs: "maximuslabs.ai", teamvoy: "teamvoy.com"};
+  const LOGO = {oliv: "oliv.ai", easywebinar: "easywebinar.com", versatile: "versatile.club", luca: "ask-luca.com", maximuslabs: "maximuslabs.ai", teamvoy: "teamvoy.com", fundwell: "fundwell.com"};
   const ICON = {
     mon: '<svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>',
     mail: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
@@ -159,7 +159,7 @@
     if (onClient) nav.querySelectorAll("a[data-k]").forEach(a => a.onclick = e => { e.preventDefault(); const k = a.dataset.k;
       setClient(k); history.replaceState(null, "", "?c=" + k); onClient(k); });
   }
-  // A client with no data yet (Fundwell): hide the page's own panels and show one muted "no data yet" box in their place.
+  // A client with no data yet (NODATA): hide the page's own panels and show one muted "no data yet" box in their place.
   function noData(k) {
     const nav = document.getElementById("sb"), host = nav && nav.parentElement; if (!host) return;
     let ph = document.getElementById("sbNoData"); const on = NODATA.has(k);
