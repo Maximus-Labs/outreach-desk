@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Allow Claude · Outreach Desk</title>
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.min.js"></script>
+<style>
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#080808;color:#fff;font:15px/1.5 Geist,system-ui,sans-serif;padding:16px;box-sizing:border-box}
+  main{width:min(420px,100%);background:#0f0f0f;border:1px solid #2a2a2a;border-radius:14px;padding:24px;box-sizing:border-box}
+  h1{font-size:19px;margin:0 0 12px;text-wrap:balance}p{margin:0 0 12px;color:#ababab}b{color:#fff;font-weight:600}
+  ul{margin:0 0 16px;padding-left:20px;color:#ababab}li{margin:4px 0}
+  .who{overflow-wrap:anywhere}.row{display:flex;gap:10px;margin-top:18px}
+  button{flex:1;min-height:44px;border:0;border-radius:999px;font:inherit;font-weight:500;cursor:pointer;background:#0070e0;color:#fff}
+  button.no{background:#1c1c1c;border:1px solid #2a2a2a}button.link{all:unset;cursor:pointer;color:#449afb;text-decoration:underline}
+  button:focus-visible{outline:2px solid #449afb;outline-offset:2px}button:disabled{opacity:.5;cursor:default}
+</style></head><body>
+<main id="box" aria-live="polite"><h1>Outreach Desk</h1><p>Loading…</p></main>
+<script src="auth.js"></script>
+<script>
+// "Allow Claude": Supabase sends the person here with ?authorization_id=… when Claude asks to connect (Outreach Desk MCP, read only).
+(() => {
+  const box = document.getElementById("box"), id = new URLSearchParams(location.search).get("authorization_id") || "";
+  const el = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
+  const say = (title, ...lines) => { box.replaceChildren(el("h1", title), ...lines.map(l => typeof l === "string" ? el("p", l) : l)); };
+  // only Claude may be allowed: its own site, or Claude Code on this computer
+  const claude = u => { try { const x = new URL(u), h = x.hostname;
+    return (x.protocol === "https:" && ["claude.ai", "claude.com"].some(d => h === d || h.endsWith("." + d))) || (x.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(h)); } catch { return false; } };
+  const go = u => { location.replace(u); };
+  const switchUser = () => { const p = el("p", "Wrong account? "), b = el("button", "Use another Google account", "link"); b.onclick = () => window.signOut(); p.append(b); return p; };
+  (async () => {
+    if (!id) return say("Nothing to allow", "Open this page from Claude: add the Outreach Desk connector there and click Connect.");
+    const session = await window.whenAuthed, mail = session.user.email;
+    const {data: me} = await SB.from("allowed_users").select("role").ilike("email", mail).maybeSingle();
+    if (!me || me.role !== "admin") return say("No access", `${mail} is not an Admin on the Outreach Desk. Ask a MaximusLabs admin to add you on the Settings page, then connect again.`, switchUser());
+    const {data: a, error} = await SB.auth.oauth.getAuthorizationDetails(id);
+    if (error || !a) return say("This request has ended", "Go back to Claude and click Connect again.");
+    if (!a.authorization_id) return claude(a.redirect_url) ? go(a.redirect_url) : say("Not allowed", "This request did not come from Claude.");
+    if (!claude(a.redirect_uri)) { await SB.auth.oauth.denyAuthorization(id, {skipBrowserRedirect: true}); return say("Not allowed", "This request did not come from Claude, so it was refused."); }
+    const can = el("ul"); ["Read which partners are in our blogs, and the text of each entry", "Read link checks and the Outreach Tracker"].forEach(t => can.append(el("li", t)));
+    const cannot = el("ul"); ["Read or send emails", "Change anything on the desk or on a website"].forEach(t => cannot.append(el("li", t)));
+    const who = el("p", "Signed in as ", "who"); who.append(el("b", mail));
+    const where = el("p", "It connects to ", "who"); where.append(el("b", new URL(a.redirect_uri).host));
+    const row = el("div", "", "row"), no = el("button", "Cancel", "no"), yes = el("button", "Allow");
+    const decide = async (fn, btn) => { yes.disabled = no.disabled = true; btn.textContent = "One moment…";
+      const {data, error} = await SB.auth.oauth[fn](id, {skipBrowserRedirect: true});
+      if (error || !data) return say("That did not work", "Go back to Claude and click Connect again.");
+      go(data.redirect_url); };
+    no.onclick = () => decide("denyAuthorization", no); yes.onclick = () => decide("approveAuthorization", yes); row.append(no, yes);
+    say("Allow Claude to read the Outreach Desk?", who, where, el("p", "Claude will be able to:"), can, el("p", "Claude will not be able to:"), cannot, switchUser(), row);
+  })().catch(() => say("That did not work", "Reload the page, or go back to Claude and click Connect again."));
+})();
+</script></body></html>
